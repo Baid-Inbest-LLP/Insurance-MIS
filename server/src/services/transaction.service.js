@@ -236,8 +236,17 @@ export const listTransactions = async ({ actor, filters }) => {
 		query.department = department;
 	}
 	if (kind) query.kind = kind;
-	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source", "productType"])
+	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
 		if (filters[field]) query[field] = filters[field];
+	// Dashboard product categories use a trimmed, case-insensitive key. Keep
+	// drill-downs correct for legacy policies whose free-text product type used
+	// a different casing or had surrounding whitespace.
+	if (filters.productType) {
+		query.productType = {
+			$regex: `^\\s*${escapeRegex(filters.productType)}\\s*$`,
+			$options: "i",
+		};
+	}
 	if (from || endExclusive)
 		query.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
 	if (search) {

@@ -1,9 +1,10 @@
-import { Branch, Master, Transaction } from '../models/index.js';
+import { Agent, Branch, Department, Master, Transaction } from '../models/index.js';
 import { MASTER_FIELDS } from '../constants/transactions.js';
 import { ROLES, isStaffRole } from '../constants/roles.js';
 import { assertCanWorkIn, canViewCommission } from './transaction.service.js';
 import { toObjectId } from '../utils/mongoAggregation.js';
 import { getFinancialYearStart, getIndiaBusinessDate } from '../utils/financialYear.js';
+import { ApiError } from '../utils/ApiError.js';
 
 const round = (value) => Math.round(((value ?? 0) + Number.EPSILON) * 100) / 100;
 const COMMISSION_AMOUNT = { $ifNull: ['$commission.totalCommission', '$commission.amount'] };
@@ -13,6 +14,88 @@ const NORMALIZED_CLIENT_NAME = {
       input: { $ifNull: ['$clientName', ''] },
     },
   },
+};
+// Product type is free text.  Use one stable key for comparisons and charts so
+// legacy values such as "Motor", "motor", and " Motor " are one category
+// without changing the value stored on an individual policy.
+const NORMALIZED_PRODUCT_TYPE = {
+  $toUpper: {
+    $trim: {
+      input: { $ifNull: ['$productType', ''] },
+    },
+  },
+};
+
+const normalizedProductType = (value) => String(value).trim().toUpperCase();
+
+// Dashboard filters are query-string input, including drill-down URLs. Verify
+// referenced records before aggregating so an inactive or cross-department
+// value produces a useful validation error rather than a plausible empty chart.
+const assertValidDashboardFilters = async ({ actor, filters }) => {
+  if (filters.department) assertCanWorkIn(actor, filters.department);
+
+  const requestedMasterFields = Object.keys(MASTER_FIELDS).filter((field) => Boolean(filters[field]));
+  const permittedDepartmentIds = filters.department
+    ? [toObjectId(filters.department)]
+    : isStaffRole(actor.role)
+      ? actor.departments
+      : null;
+
+  const [selectedDepartment, branch, agent, masters] = await Promise.all([
+    filters.department
+      ? Department.exists({ _id: filters.department, isActive: true })
+      : null,
+    filters.branch ? Branch.exists({ _id: filters.branch, isActive: true }) : null,
+    filters.agent ? Agent.exists({ _id: filters.agent, isActive: true, deletedAt: null }) : null,
+    requestedMasterFields.length
+      ? Master.find({
+          ...(permittedDepartmentIds && { department: { $in: permittedDepartmentIds } }),
+          $or: requestedMasterFields.map((field) => ({
+            slug: MASTER_FIELDS[field].slug,
+            items: {
+              $elemMatch: {
+                _id: filters[field],
+                isActive: true,
+                deletedAt: null,
+              },
+            },
+          })),
+        })
+          .select('department slug')
+          .lean()
+      : [],
+  ]);
+
+  if (filters.department && !selectedDepartment)
+    throw ApiError.badRequest('Department not found or inactive');
+  if (filters.branch && !branch) throw ApiError.badRequest('Branch not found or inactive');
+  if (filters.agent && !agent) throw ApiError.badRequest('Agent not found or inactive');
+
+  // Admin reports may intentionally span departments. In that case still
+  // reject a master item belonging only to an inactive department.
+  const activeMasterDepartments = new Set(
+    (
+      masters.length
+        ? await Department.find({
+            _id: { $in: [...new Set(masters.map((master) => master.department))] },
+            isActive: true,
+          })
+            .select('_id')
+            .lean()
+        : []
+    ).map((department) => String(department._id)),
+  );
+  const validMasterSlugs = new Set(
+    masters
+      .filter((master) => activeMasterDepartments.has(String(master.department)))
+      .map((master) => master.slug),
+  );
+
+  for (const field of requestedMasterFields) {
+    const { slug, label } = MASTER_FIELDS[field];
+    if (!validMasterSlugs.has(slug))
+      throw ApiError.badRequest(`${label} is not an active item of an accessible department`);
+  }
 };
 
 const dashboardDateRange = (filters) => {
@@ -58,7 +141,9 @@ const dashboardMatch = (actor, filters) => {
         .map((field) => [field, toObjectId(filters[field])]),
     ),
     ...(filters.source && { source: filters.source }),
-    ...(filters.productType && { productType: filters.productType }),
+    ...(filters.productType && {
+      $expr: { $eq: [NORMALIZED_PRODUCT_TYPE, normalizedProductType(filters.productType)] },
+    }),
     policyDate: { $gte: from, ...(endExclusive && { $lt: endExclusive }) },
   };
 };
@@ -76,6 +161,33 @@ const groupBy = (field, extra = {}) => [
   { $group: { _id: `$${field}`, policies: { $sum: 1 }, premium: { $sum: '$premium' }, ...extra } },
   { $sort: { premium: -1, _id: 1 } },
 ];
+
+const groupProductTypes = [
+  {
+    $group: {
+      _id: NORMALIZED_PRODUCT_TYPE,
+      // Retain a readable, deterministic spelling for the chart label while
+      // grouping comparisons by the normalized key above.
+      name: {
+        $min: {
+          $trim: { input: { $ifNull: ['$productType', ''] } },
+        },
+      },
+      policies: { $sum: 1 },
+      premium: { $sum: '$premium' },
+    },
+  },
+  { $sort: { premium: -1, _id: 1 } },
+];
+
+const productTypeRows = (groups) =>
+  groups.map((group) => ({
+    id: group._id || null,
+    name: group.name || 'Unspecified',
+    isDrillable: Boolean(group._id),
+    policies: group.policies,
+    premium: round(group.premium),
+  }));
 
 const mapNames = async (departmentIds, masterField, ids) => {
   const relevant = ids.filter(Boolean);
@@ -101,6 +213,7 @@ const namedRows = (groups, names) =>
 // A panel asks only for its own aggregation. This avoids recalculating every
 // dashboard chart when a user changes the financial year in one component.
 export const getDashboardSection = async ({ actor, filters }) => {
+  await assertValidDashboardFilters({ actor, filters });
   const { match, departmentIds, includeCommission } = dashboardContext(actor, filters);
   const section = filters.section;
   const withMeta = (data) => ({ permissions: { commission: includeCommission }, ...data });
@@ -187,8 +300,8 @@ export const getDashboardSection = async ({ actor, filters }) => {
   }
 
   if (section === 'products') {
-    const groups = await Transaction.aggregate([{ $match: match }, ...groupBy('productType')]);
-    return withMeta({ productTypes: groups.map((group) => ({ id: group._id || null, name: group._id || 'Unspecified', isDrillable: Boolean(group._id), policies: group.policies, premium: round(group.premium) })) });
+    const groups = await Transaction.aggregate([{ $match: match }, ...groupProductTypes]);
+    return withMeta({ productTypes: productTypeRows(groups) });
   }
 
   if (section === 'sources') {
@@ -225,6 +338,7 @@ export const getDashboardSection = async ({ actor, filters }) => {
 
 export const getDashboard = async ({ actor, filters }) => {
   if (filters.section) return getDashboardSection({ actor, filters });
+  await assertValidDashboardFilters({ actor, filters });
   const match = dashboardMatch(actor, filters);
   const departmentIds = filters.department ? [toObjectId(filters.department)] : isStaffRole(actor.role) ? actor.departments : [];
   const includeCommission = canViewCommission(actor);
@@ -261,7 +375,7 @@ export const getDashboard = async ({ actor, filters }) => {
       Transaction.aggregate([{ $match: match }, ...groupBy('branch')]),
       Transaction.aggregate([{ $match: match }, ...groupBy('source')]),
       Transaction.aggregate([{ $match: match }, ...groupBy('businessType')]),
-      Transaction.aggregate([{ $match: match }, ...groupBy('productType')]),
+      Transaction.aggregate([{ $match: match }, ...groupProductTypes]),
       Transaction.find(match)
         .select('policyDate policyNo clientName premium insurer branch source')
         .sort({ policyDate: -1, _id: -1 })
@@ -323,7 +437,7 @@ export const getDashboard = async ({ actor, filters }) => {
     offices: namedRows(branchGroups, branchNames),
     sources: sourceGroups.map((group) => ({ id: group._id || null, name: group._id || 'Unspecified', isDrillable: Boolean(group._id), policies: group.policies, premium: round(group.premium) })),
     businessTypes: namedRows(businessGroups, businesses),
-    productTypes: productGroups.map((group) => ({ id: group._id || null, name: group._id || 'Unspecified', isDrillable: Boolean(group._id), policies: group.policies, premium: round(group.premium) })),
+    productTypes: productTypeRows(productGroups),
     recentPolicies: recent.map((row) => ({
       _id: row._id,
       policyDate: row.policyDate,
