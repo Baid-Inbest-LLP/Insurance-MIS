@@ -2,7 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import PageBanner from '../../components/common/PageBanner';
 import { ROUTES } from '../../constants';
 import { CATALOG_TABS } from '../../constants/catalogs';
-import { MASTER_VIEW_ROLES } from '../../constants/roles';
+import { MASTER_VIEW_ROLES, ROLES } from '../../constants/roles';
 import { useMe } from '../../hooks/useAuth';
 
 // A tab with `roles` is only shown to those roles; tabs without it are shown to everyone.
@@ -14,7 +14,7 @@ const tabs = [
     to: `${ROUTES.CONTROL_CENTER}/${path}`,
     roles: MASTER_VIEW_ROLES,
   })),
-  { label: 'Agent', to: `${ROUTES.CONTROL_CENTER}/agent`, roles: MASTER_VIEW_ROLES },
+  { label: 'Agents', to: `${ROUTES.CONTROL_CENTER}/agent`, roles: MASTER_VIEW_ROLES },
 ];
 
 export default function ControlCenterLayout() {
@@ -26,7 +26,7 @@ export default function ControlCenterLayout() {
       <PageBanner
         className="mb-4"
         title="Control Center"
-        subtitle="Legal entities, branches, and master data"
+        subtitle={user?.role === ROLES.HOD ? undefined : "Legal entities, branches, and master data"}
       />
 
       <div className="control-center-tabs-shell mb-4">
