@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { notifications } from '@mantine/notifications';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMe } from '../../hooks/useAuth';
 import { useCommissionEntries, usePrefetchTransaction, useTransaction, useUpdateCommissionWorkflow } from '../../hooks/useTransactions';
 import { COMMISSION_APPROVAL_STATUSES, COMMISSION_PAYMENT_STATUSES, TRANSACTION_KINDS } from '../../constants/transactions';
@@ -15,6 +15,8 @@ import FormField from '../../components/common/form/FormField';
 import Modal from '../../components/common/Modal';
 import Skeleton from '../../components/common/Skeleton';
 import RowActions from '../../components/common/RowActions';
+import ReportFilters from '../reports/ReportFilters';
+import useReportScope from '../reports/useReportScope';
 import TransactionForm from './TransactionForm';
 
 const TABS = [
@@ -151,18 +153,61 @@ function EditPolicyModal({ id, onClose }) {
 export default function CommissionEntryPage() {
   const { data: user } = useMe();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const prefetchTransaction = usePrefetchTransaction();
-  const [tab, setTab] = useState('pending-entry');
-  const [page, setPage] = useState(1);
+  const tab = searchParams.get('tab') === 'completed-entry' ? 'completed-entry' : 'pending-entry';
+  const requestedPage = Number(searchParams.get('page'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const urlSearch = searchParams.get('search') ?? '';
+  const [search, setSearch] = useState(urlSearch);
   const [selected, setSelected] = useState(null);
   const [addingPolicy, setAddingPolicy] = useState(false);
   const [editing, setEditing] = useState(null);
-  const { data, isLoading, isError, error, refetch } = useCommissionEntries({ tab, page, limit: 20 });
+  const updateQueueParams = useCallback((changes, { replace = false } = {}) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      Object.entries(changes).forEach(([key, value]) => {
+        if (value === '' || value === null || value === undefined) next.delete(key);
+        else next.set(key, String(value));
+      });
+      return next;
+    }, { replace });
+  }, [setSearchParams]);
+  const scope = useReportScope({ allTypes: true });
+  const scopeSignature = JSON.stringify(scope.params);
+  const previousScopeSignature = useRef(scopeSignature);
+
+  useEffect(() => {
+    setSearch(urlSearch);
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const term = search.trim();
+    if (term === urlSearch) return undefined;
+    const timer = setTimeout(() => updateQueueParams({ search: term, page: '' }, { replace: true }), 300);
+    return () => clearTimeout(timer);
+  }, [search, updateQueueParams, urlSearch]);
+
+  // Master/date filters share the report scope. If any one changes, return to
+  // page one without losing the newly selected filter in the URL.
+  useEffect(() => {
+    if (previousScopeSignature.current === scopeSignature) return;
+    previousScopeSignature.current = scopeSignature;
+    if (page > 1) updateQueueParams({ page: '' }, { replace: true });
+  }, [page, scopeSignature, updateQueueParams]);
+
+  const { data, isLoading, isError, error, refetch } = useCommissionEntries({
+    tab,
+    page,
+    limit: 20,
+    ...(urlSearch && { search: urlSearch }),
+    ...scope.params,
+  }, scope.ready);
   const rows = data?.transactions ?? [];
   useEffect(() => {
     const lastPage = data?.pagination?.pages;
-    if (lastPage && page > lastPage) setPage(lastPage);
-  }, [data?.pagination?.pages, page]);
+    if (lastPage && page > lastPage) updateQueueParams({ page: lastPage > 1 ? lastPage : '' }, { replace: true });
+  }, [data?.pagination?.pages, page, updateQueueParams]);
   const columns = useMemo(() => [
     { key: 'policyNo', header: 'Policy No.' },
     { key: 'clientName', header: 'Client' },
@@ -193,21 +238,25 @@ export default function CommissionEntryPage() {
     <ControlCenterToolbar
       title="Commission Entry"
       subtitle={`Commission workflow for ${user?.departments?.length ? 'your departments' : 'all departments'}`}
+      search={search}
+      onSearchChange={setSearch}
+      searchPlaceholder="Search policy no. or client..."
       showAction
       actionLabel="Add Policy"
       onAction={() => setAddingPolicy(true)}
     />
+    <ReportFilters scope={scope} />
     <div className="card p-3 flex flex-wrap gap-2">
-      {TABS.map(([value, label]) => <button key={value} className={tab === value ? 'btn-primary' : 'btn-secondary'} onClick={() => { setTab(value); setPage(1); }}>{label}</button>)}
+      {TABS.map(([value, label]) => <button key={value} className={tab === value ? 'btn-primary' : 'btn-secondary'} onClick={() => updateQueueParams({ tab: value === 'pending-entry' ? '' : value, page: '' })}>{label}</button>)}
     </div>
     <DataTable
       columns={columns}
       data={rows}
-      loading={isLoading}
-      emptyTitle={isError ? 'Unable to load commission entries' : 'No commission entries'}
-      emptyDescription={isError ? getApiErrorMessage(error, 'Please try again') : 'There are no policies in this stage.'}
-      emptyAction={isError ? { label: 'Try again', onClick: refetch } : undefined}
-      pagination={data?.pagination && { ...data.pagination, onPageChange: setPage }}
+      loading={isLoading || (!scope.ready && !scope.isError)}
+      emptyTitle={scope.isError || isError ? 'Unable to load commission entries' : 'No commission entries'}
+      emptyDescription={scope.isError ? getApiErrorMessage(scope.error, 'Could not load commission filters') : isError ? getApiErrorMessage(error, 'Please try again') : 'There are no policies in this stage.'}
+      emptyAction={scope.isError ? { label: 'Try again', onClick: scope.refetch } : isError ? { label: 'Try again', onClick: refetch } : undefined}
+      pagination={data?.pagination && { ...data.pagination, onPageChange: (nextPage) => updateQueueParams({ page: nextPage > 1 ? nextPage : '' }) }}
     />
     {addingPolicy && <TransactionForm onClose={() => setAddingPolicy(false)} />}
     {editing && <EditPolicyModal id={editing} onClose={() => setEditing(null)} />}

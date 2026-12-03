@@ -390,24 +390,52 @@ const commissionTabQuery = (tab) => {
 // entry are separate responsibilities.
 export const listCommissionEntries = async ({ actor, filters }) => {
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
+	const { page, limit, search, from, to, kind, department } = filters;
 	const query = { deletedAt: null, ...commissionTabQuery(filters.tab) };
+	// Keep the commission queue filters identical to the policy list. Date ranges
+	// are inclusive of the selected final calendar day.
+	const endExclusive = to && new Date(to.getTime());
+	if (endExclusive) endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
 	if (isStaffRole(actor.role)) {
-		if (filters.department) assertCanWorkIn(actor, filters.department);
-		query.department = filters.department ?? { $in: actor.departments };
-	} else if (filters.department) query.department = filters.department;
+		if (department) assertCanWorkIn(actor, department);
+		query.department = department ?? { $in: actor.departments };
+	} else if (department) query.department = department;
+	if (kind) query.kind = kind;
+	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
+		if (filters[field]) query[field] = filters[field];
+	if (filters.productType) {
+		query.productType = {
+			$regex: `^\\s*${escapeRegex(filters.productType)}\\s*$`,
+			$options: "i",
+		};
+	}
+	if (from || endExclusive)
+		query.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
+	if (search) {
+		const pattern = escapeRegex(search);
+		query.$and = [
+			...(query.$and ?? []),
+			{
+				$or: [
+					{ policyNo: { $regex: pattern, $options: "i" } },
+					{ clientName: { $regex: pattern, $options: "i" } },
+				],
+			},
+		];
+	}
 
 	const [total, transactions] = await Promise.all([
 		Transaction.countDocuments(query),
 		Transaction.find(query)
 			.select(LIST_FIELDS)
 			.sort({ policyDate: -1, _id: -1 })
-			.skip((filters.page - 1) * filters.limit)
-			.limit(filters.limit)
+			.skip((page - 1) * limit)
+			.limit(limit)
 			.lean(),
 	]);
 	return {
 		items: await hydrate(transactions, { populate: LIST_POPULATE, toDto: toListItem }),
-		pagination: { page: filters.page, pages: Math.ceil(total / filters.limit) || 1, total, limit: filters.limit },
+		pagination: { page, pages: Math.ceil(total / limit) || 1, total, limit },
 	};
 };
 

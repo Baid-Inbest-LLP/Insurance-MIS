@@ -195,7 +195,20 @@ export const transactionParamsSchema = z.object({ id: objectId('policy') }).stri
 
 export const commissionEntryQuerySchema = z.object({
   tab: z.enum(['pending-entry', 'completed-entry']).default('pending-entry'),
+  kind: z.enum(Object.values(TRANSACTION_KINDS)).optional(),
   department: objectId('department').optional(),
+  branch: objectId('branch').optional(),
+  insurer: objectId('insurer').optional(),
+  businessType: objectId('business type').optional(),
+  lob: objectId('line of business').optional(),
+  groupName: objectId('group name').optional(),
+  bqp: objectId('Broker Qualified Person').optional(),
+  agent: objectId('agent').optional(),
+  productType: z.string().trim().min(1).max(100).optional(),
+  source: sourceSchema.optional(),
+  from: date('From date').optional(),
+  to: date('To date').optional(),
+  search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
