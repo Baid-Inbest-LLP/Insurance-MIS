@@ -26,5 +26,16 @@ export const FREQUENCIES = [
 
 export const COMMISSION_STATUSES = [
   { value: 'received', label: 'Received', className: 'commission-status-received' },
-  { value: 'pending', label: 'Pending', className: 'commission-status-pending' },
+  { value: 'pending', label: 'Pending payment', className: 'commission-status-pending' },
+];
+
+export const COMMISSION_APPROVAL_STATUSES = [
+  { value: 'pending_approval', label: 'Pending insurer approval' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'rejected', label: 'Rejected' },
+];
+
+export const COMMISSION_PAYMENT_STATUSES = [
+  { value: 'pending_payment', label: 'Pending payment' },
+  { value: 'received', label: 'Received' },
 ];

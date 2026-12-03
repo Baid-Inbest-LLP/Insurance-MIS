@@ -70,6 +70,13 @@ export default function DataTable({
   // restarting at 1 on every page.
   const serialOffset =
     serialNumber && pagination?.page && pagination?.limit ? (pagination.page - 1) * pagination.limit : 0;
+  // Actions must remain usable when a wide table scrolls horizontally. A column
+  // can opt in explicitly, while the conventional `action`/`actions` key works
+  // automatically for existing tables.
+  const stickyClass = (column) =>
+    column?.stickyRight || ['action', 'actions'].includes(column?.key)
+      ? 'data-table-sticky-right'
+      : '';
 
   return (
     <div className={`card overflow-hidden ${className}`.trim()}>
@@ -122,7 +129,7 @@ export default function DataTable({
                   <th
                     key={col.key ?? i}
                     style={col.width ? { width: col.width } : undefined}
-                    className={`${alignClass(col.headerAlign ?? col.align)} ${col.headerClassName ?? ''}`.trim()}
+                    className={`${alignClass(col.headerAlign ?? col.align)} ${stickyClass(col)} ${col.headerClassName ?? ''}`.trim()}
                   >
                     {col.header}
                   </th>
@@ -150,7 +157,7 @@ export default function DataTable({
                     {columns.map((col, i) => (
                       <td
                         key={col.key ?? i}
-                        className={`${alignClass(col.align)} ${col.className ?? ''}`.trim()}
+                        className={`${alignClass(col.align)} ${stickyClass(col)} ${col.className ?? ''}`.trim()}
                       >
                         {col.render ? col.render(row, rowIndex) : row[col.key]}
                       </td>
@@ -165,7 +172,7 @@ export default function DataTable({
                   {selection && <td />}
                   {serialNumber && <td />}
                   {columns.map((col, i) => (
-                    <td key={col.key ?? i} className={alignClass(col.align)}>
+                    <td key={col.key ?? i} className={`${alignClass(col.align)} ${stickyClass(col)}`.trim()}>
                       {footer[col.key]}
                     </td>
                   ))}

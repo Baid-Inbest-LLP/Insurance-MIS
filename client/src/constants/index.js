@@ -11,6 +11,7 @@ export const ROUTES = {
   LOGIN: '/login',
   HOME: '/',
   TRANSACTIONS: '/transactions',
+  COMMISSION_ENTRIES: '/commission-entries',
   REPORTS: '/reports',
   REPORT_LOB_WISE: '/reports/lob-wise',
   REPORT_OFFICE_WISE: '/reports/office-wise',

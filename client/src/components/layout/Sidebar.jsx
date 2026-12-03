@@ -4,7 +4,7 @@ import inbestTextLogo from '../../assets/inbest_text_logo.png';
 import inbestWhiteLogo from '../../assets/white_inbest_logo.png';
 import { useMe } from '../../hooks/useAuth';
 import { ROUTES } from '../../constants';
-import { COMMISSION_VIEW_ROLES, MASTER_VIEW_ROLES, roleLabel } from '../../constants/roles';
+import { COMMISSION_VIEW_ROLES, MASTER_VIEW_ROLES, ROLES, roleLabel } from '../../constants/roles';
 import {
   ChevronRightIcon,
   ControlCenterIcon,
@@ -17,7 +17,8 @@ import {
 // Groups take `children` (rendered as a collapsible section).
 const navItems = [
   { to: ROUTES.HOME, label: 'Dashboard', end: true, Icon: DashboardIcon },
-  { to: ROUTES.TRANSACTIONS, label: 'Policies', Icon: TransactionsIcon },
+  { to: ROUTES.TRANSACTIONS, label: 'Policies', Icon: TransactionsIcon, hiddenForRoles: [ROLES.EMP_COMMISSION] },
+  { to: ROUTES.COMMISSION_ENTRIES, label: 'Commission Entry', Icon: TransactionsIcon, roles: COMMISSION_VIEW_ROLES },
   {
     label: 'Reports',
     basePath: ROUTES.REPORTS,
@@ -104,6 +105,7 @@ const Sidebar = ({ isOpen = true }) => {
       >
         {navItems.map((item) => {
           if (item.roles && !item.roles.includes(user?.role)) return null;
+          if (item.hiddenForRoles?.includes(user?.role)) return null;
           const { Icon } = item;
           if (item.children) {
             const isGroupActive = location.pathname.startsWith(item.basePath);
@@ -158,15 +160,16 @@ const Sidebar = ({ isOpen = true }) => {
             );
           }
 
+          const resolvedItem = item;
           return (
             <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              title={!isOpen ? item.label : undefined}
+              key={resolvedItem.to}
+              to={resolvedItem.to}
+              end={resolvedItem.end}
+              title={!isOpen ? resolvedItem.label : undefined}
               className={({ isActive }) => {
-                const isItemActive = item.basePath
-                  ? location.pathname.startsWith(item.basePath)
+                const isItemActive = resolvedItem.basePath
+                  ? location.pathname.startsWith(resolvedItem.basePath)
                   : isActive;
                 return linkClass(isOpen, isItemActive);
               }}
@@ -174,7 +177,7 @@ const Sidebar = ({ isOpen = true }) => {
               <Icon className={`${isOpen ? 'w-5 h-5' : 'w-7 h-7'} flex-shrink-0`} />
               {isOpen && (
                 <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-                  {item.label}
+                  {resolvedItem.label}
                 </span>
               )}
             </NavLink>

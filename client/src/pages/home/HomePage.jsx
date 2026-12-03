@@ -704,7 +704,7 @@ export default function HomePage() {
       {initialData?.permissions?.commission && (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           <DashboardPanel
-            heading="Received vs Pending Commission"
+            heading="Received vs Pending Payment"
             section="commission-status"
             periodKey="commission-status"
             years={years}

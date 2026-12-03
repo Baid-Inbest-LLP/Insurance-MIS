@@ -133,7 +133,10 @@ const dashboardMatch = (actor, filters) => {
     ...(isStaffRole(actor.role) && {
       department: filters.department ? toObjectId(filters.department) : { $in: actor.departments },
     }),
-    ...([ROLES.EMP_PREMIUM, ROLES.EMP_COMMISSION].includes(actor.role) && { createdBy: actor._id }),
+    // Commission employees process the department queue, so their dashboard
+    // must use the same department scope as Commission Entry. Premium staff
+    // remain limited to their own policy entries.
+    ...(actor.role === ROLES.EMP_PREMIUM && { createdBy: actor._id }),
     ...(!isStaffRole(actor.role) && filters.department && { department: toObjectId(filters.department) }),
     ...Object.fromEntries(
       ['branch', 'lob', 'insurer', 'businessType', 'groupName', 'bqp', 'agent']
@@ -273,7 +276,7 @@ export const getDashboardSection = async ({ actor, filters }) => {
     ]);
     return withMeta({ commissionStatus: [
       { id: 'received', name: 'Received', premium: round(summary?.received), policies: 0, isDrillable: false },
-      { id: 'pending', name: 'Pending', premium: round(summary?.pending), policies: 0, isDrillable: false },
+      { id: 'pending_payment', name: 'Pending Payment', premium: round(summary?.pending), policies: 0, isDrillable: false },
     ] });
   }
 
@@ -425,7 +428,7 @@ export const getDashboard = async ({ actor, filters }) => {
     ...(includeCommission && {
       commissionStatus: [
         { id: 'received', name: 'Received', premium: round(commissionStatus.received), policies: 0, isDrillable: false },
-        { id: 'pending', name: 'Pending', premium: round(commissionStatus.pending), policies: 0, isDrillable: false },
+        { id: 'pending_payment', name: 'Pending Payment', premium: round(commissionStatus.pending), policies: 0, isDrillable: false },
       ],
       odTpCommission: [
         { id: 'od', name: 'OD Commission', premium: round(odTp.od), policies: 0, isDrillable: false },

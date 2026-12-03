@@ -269,7 +269,7 @@ export const exportCommissionReport = exportGroupedReport({
 		{ header: "Premium", key: "premium", width: 18, type: "currency" },
 		{ header: "Commission", key: "commission", width: 18, type: "currency" },
 		{ header: "Received", key: "received", width: 18, type: "currency" },
-		{ header: "Pending", key: "pending", width: 18, type: "currency" },
+		{ header: "Pending Payment", key: "pending", width: 18, type: "currency" },
 	],
 });
 export const exportCommissionPdfReport = exportGroupedPdfReport({
@@ -283,6 +283,6 @@ export const exportCommissionPdfReport = exportGroupedPdfReport({
 		{ header: "Premium", key: "premium", width: 18, type: "currency" },
 		{ header: "Commission", key: "commission", width: 18, type: "currency" },
 		{ header: "Received", key: "received", width: 18, type: "currency" },
-		{ header: "Pending", key: "pending", width: 18, type: "currency" },
+		{ header: "Pending Payment", key: "pending", width: 18, type: "currency" },
 	],
 });

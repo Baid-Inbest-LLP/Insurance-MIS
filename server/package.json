@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
-    "build": "echo \"Server runs directly with Node\""
+    "build": "echo \"Server runs directly with Node\"",
+    "migrate:commission-workflow": "node src/scripts/migrateCommissionWorkflow.js"
   },
   "dependencies": {
     "@sparticuz/chromium": "^143.0.4",

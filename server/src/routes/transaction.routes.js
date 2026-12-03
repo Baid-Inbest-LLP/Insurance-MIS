@@ -7,6 +7,8 @@ import { validate } from "../middleware/validate.js";
 import {
 	extractPolicyBodySchema,
 	listTransactionsQuerySchema,
+	commissionEntryQuerySchema,
+	commissionWorkflowBodySchema,
 	transactionBodySchema,
 	transactionParamsSchema,
 } from "../validators/transaction.validator.js";
@@ -26,6 +28,18 @@ router.post(
 	uploadPdfInMemory("policy"),
 	validate(extractPolicyBodySchema),
 	transactions.extractPolicy,
+);
+
+router.get(
+	"/commission-entries",
+	validate(commissionEntryQuerySchema, "query"),
+	transactions.listCommissionEntries,
+);
+router.put(
+	"/:id/commission-workflow",
+	validate(transactionParamsSchema, "params"),
+	validate(commissionWorkflowBodySchema),
+	transactions.updateCommissionWorkflow,
 );
 
 // Drafts come before "/:id" so "drafts" is not read as a transaction id.

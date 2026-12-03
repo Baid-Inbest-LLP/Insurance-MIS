@@ -1,5 +1,13 @@
 import mongoose from 'mongoose';
-import { COMMISSION_STATUSES, FREQUENCIES, SOURCES, TRANSACTION_KINDS } from '../constants/transactions.js';
+import {
+  COMMISSION_APPROVAL_STATUSES,
+  COMMISSION_ENTRY_STATUSES,
+  COMMISSION_PAYMENT_STATUSES,
+  COMMISSION_STATUSES,
+  FREQUENCIES,
+  SOURCES,
+  TRANSACTION_KINDS,
+} from '../constants/transactions.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -7,6 +15,40 @@ const amount = (options = {}) => ({ type: Number, required: true, min: 0, ...opt
 
 // Master list items are embedded in a `masters` document, so they are stored as plain ids.
 const masterItemId = (options = {}) => ({ type: ObjectId, required: true, ...options });
+
+const percentage = () => ({ type: Number, required: true, min: 0, max: 100 });
+const commissionStatus = { type: String, enum: COMMISSION_STATUSES, required: true };
+
+// Stored separately from the amount subdocuments: a policy can wait for insurer
+// approval before there is an amount to enter.
+const commissionWorkflowSchema = new mongoose.Schema(
+  {
+    approvalStatus: { type: String, enum: COMMISSION_APPROVAL_STATUSES, default: 'pending_approval', required: true },
+    entryStatus: { type: String, enum: COMMISSION_ENTRY_STATUSES, default: 'not_entered', required: true },
+    paymentStatus: { type: String, enum: COMMISSION_PAYMENT_STATUSES, default: null },
+    version: { type: Number, min: 0, default: 0, required: true },
+    approvalDate: { type: Date, default: null },
+    insurerApprovalReference: { type: String, trim: true, maxlength: 100 },
+    entryDate: { type: Date, default: null },
+    enteredBy: { type: ObjectId, ref: 'User', default: null },
+    receivedDate: { type: Date, default: null },
+    paymentReference: { type: String, trim: true, maxlength: 100 },
+    remarks: { type: String, trim: true, maxlength: 500 },
+  },
+  { _id: false, strict: 'throw' },
+);
+
+const commissionWorkflowHistorySchema = new mongoose.Schema(
+  {
+    action: { type: String, enum: ['approval', 'commission-entry', 'payment', 'correction', 'note'], required: true },
+    changedBy: { type: ObjectId, ref: 'User', required: true },
+    changedAt: { type: Date, required: true, default: Date.now },
+    reason: { type: String, trim: true, maxlength: 500 },
+    before: { type: mongoose.Schema.Types.Mixed, required: true },
+    after: { type: mongoose.Schema.Types.Mixed, required: true },
+  },
+  { _id: false, strict: 'throw' },
+);
 
 // One collection for GI and LI; `kind` picks the extra fields.
 const transactionSchema = new mongoose.Schema(
@@ -41,6 +83,10 @@ const transactionSchema = new mongoose.Schema(
     createdBy: { type: ObjectId, ref: 'User', required: true },
     updatedBy: { type: ObjectId, ref: 'User' },
     deletedAt: { type: Date, default: null },
+    // Do not apply a schema default here: old records must remain distinguishable
+    // from new workflow records until the migration has run.
+    commissionWorkflow: { type: commissionWorkflowSchema, default: undefined },
+    commissionWorkflowHistory: { type: [commissionWorkflowHistorySchema], default: [] },
   },
   { timestamps: true, strict: 'throw', discriminatorKey: 'kind' },
 );
@@ -57,8 +103,6 @@ transactionSchema.index({ agent: 1, policyDate: -1 });
 transactionSchema.index({ branch: 1, policyDate: -1 });
 
 // Commission is optional on a transaction. Amounts and percentages are entered by hand, so both are stored.
-const percentage = () => ({ type: Number, required: true, min: 0, max: 100 });
-const commissionStatus = { type: String, enum: COMMISSION_STATUSES, required: true };
 
 const giCommissionSchema = new mongoose.Schema(
   {

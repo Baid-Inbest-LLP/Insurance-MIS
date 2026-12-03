@@ -4,6 +4,8 @@ export const transactionsApi = {
   getOptions: (department) => api.get('/masters/lookups', { params: department ? { department } : undefined }),
   getOne: (id) => api.get(`/transactions/${id}`),
   getAll: (params) => api.get('/transactions', { params }),
+  getCommissionEntries: (params) => api.get('/transactions/commission-entries', { params }),
+  updateCommissionWorkflow: (id, data) => api.put(`/transactions/${id}/commission-workflow`, data),
   // Needs its own content type (the JSON default would drop the file) and a longer timeout (the AI is slow).
   extractPolicy: ({ department, kind, file }) => {
     const body = new FormData();

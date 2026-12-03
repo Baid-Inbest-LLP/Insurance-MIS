@@ -21,7 +21,6 @@ import {
   TRANSACTION_KINDS,
 } from "../../constants/transactions";
 import { AGENT_CREATE_ROLES } from "../../constants/roles";
-import { canManageCommission } from "../../lib/commission";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { ageOn, displayDate, maturityDate } from "../../lib/policyDates";
 import {
@@ -252,8 +251,9 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   }, [isGi, netPremium, premium, setValue]);
 
   // Commission is typed in by hand; only people who can manage it see these fields.
-  const showCommission =
-    Boolean(kind) && canManageCommission(user, transaction);
+  // Policy data and commission are deliberately separate. A policy first enters
+  // the approval queue; commission is added only from Commission Entry.
+  const showCommission = false;
 
   const onlyDepartmentId =
     !isEdit && departments.length === 1 ? departments[0]._id : "";
@@ -864,7 +864,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                   />
                 </>
               )}
-              <FormField label="Commission Status">
+              <FormField label="Commission Payment Status">
                 <select
                   className={`input-field ${COMMISSION_STATUSES.find((item) => item.value === values.commissionStatus)?.className ?? ""}`}
                   {...register("commissionStatus")}

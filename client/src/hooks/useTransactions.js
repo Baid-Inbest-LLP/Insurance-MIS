@@ -18,6 +18,17 @@ export const useTransactions = (params, enabled = true) =>
     enabled,
   });
 
+export const useCommissionEntries = (params, enabled = true) =>
+  useQuery({
+    queryKey: ['commission-entries', params],
+    queryFn: async () => {
+      const { data } = await transactionsApi.getCommissionEntries(params);
+      return { transactions: data.data ?? [], pagination: data.pagination };
+    },
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+
 export const useTransaction = (id) =>
   useQuery({
     queryKey: queryKeys.transaction(id),
@@ -57,7 +68,24 @@ export const useExtractPolicy = () =>
   });
 
 const invalidateTransactions = (queryClient) =>
-  queryClient.invalidateQueries({ queryKey: ['transactions'] });
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+    queryClient.invalidateQueries({ queryKey: ['commission-entries'] }),
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+    queryClient.invalidateQueries({ queryKey: ['reports'] }),
+  ]);
+
+export const useUpdateCommissionWorkflow = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, data }) => transactionsApi.updateCommissionWorkflow(id, data),
+    onSuccess: (_result, { id }) =>
+      Promise.all([
+        invalidateTransactions(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.transaction(id) }),
+      ]),
+  });
+};
 
 export const useCreateTransaction = () => {
   const queryClient = useQueryClient();

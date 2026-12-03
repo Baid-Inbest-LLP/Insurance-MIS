@@ -8,6 +8,7 @@ import LoginPage from './pages/auth/LoginPage';
 import HomePage from './pages/home/HomePage';
 import Transactions from './pages/transactions/TransactionListPage';
 import TransactionDetailPage from './pages/transactions/TransactionDetailPage';
+import CommissionEntryPage from './pages/transactions/CommissionEntryPage';
 import LobWiseReport from './pages/reports/LobWiseReport';
 import OfficeWiseReport from './pages/reports/OfficeWiseReport';
 import AgentWiseReport from './pages/reports/AgentWiseReport';
@@ -50,6 +51,14 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="transactions" element={<Transactions />} />
           <Route path="transactions/:id" element={<TransactionDetailPage />} />
+          <Route
+            path="commission-entries"
+            element={
+              <ProtectedRoute roles={COMMISSION_VIEW_ROLES}>
+                <CommissionEntryPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="reports">
             <Route index element={<Navigate to="lob-wise" replace />} />
             <Route path="lob-wise" element={<LobWiseReport />} />

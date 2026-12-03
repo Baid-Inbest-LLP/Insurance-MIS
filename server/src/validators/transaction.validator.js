@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { AGENT_SOURCE, COMMISSION_STATUSES, FREQUENCIES, SOURCES, TRANSACTION_KINDS } from '../constants/transactions.js';
+import {
+  AGENT_SOURCE,
+  COMMISSION_APPROVAL_STATUSES,
+  COMMISSION_PAYMENT_STATUSES,
+  COMMISSION_STATUSES,
+  FREQUENCIES,
+  SOURCES,
+  TRANSACTION_KINDS,
+} from '../constants/transactions.js';
 import { objectId } from './common.validator.js';
 
 export const GST_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -184,6 +192,25 @@ export const extractPolicyBodySchema = z
   .strict();
 
 export const transactionParamsSchema = z.object({ id: objectId('policy') }).strict();
+
+export const commissionEntryQuerySchema = z.object({
+  tab: z.enum(['pending-entry', 'completed-entry']).default('pending-entry'),
+  department: objectId('department').optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict();
+
+const workflowText = (label, max) => z.preprocess(emptyToUndefined, text(label, max).optional());
+
+export const commissionWorkflowBodySchema = z.object({
+  expectedVersion: z.coerce.number().int().min(0, 'Workflow version must be zero or greater'),
+  approvalStatus: z.enum(COMMISSION_APPROVAL_STATUSES).optional(),
+  insurerApprovalReference: workflowText('Insurer approval reference', 100),
+  paymentStatus: z.enum(COMMISSION_PAYMENT_STATUSES).optional(),
+  paymentReference: workflowText('Payment reference', 100),
+  remarks: workflowText('Remarks', 500),
+  commission: z.union([giCommission, liCommission]).optional(),
+}).strict();
 
 export const listTransactionsQuerySchema = z
   .object({

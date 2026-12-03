@@ -68,3 +68,20 @@ export const deleteTransaction = asyncHandler(async (req, res) => {
 
 	ApiResponse.success(res, null, "Policy deleted");
 });
+
+export const listCommissionEntries = asyncHandler(async (req, res) => {
+	const { items, pagination } = await transactionService.listCommissionEntries({
+		actor: req.user,
+		filters: req.validated.query,
+	});
+	ApiResponse.paginated(res, items, pagination);
+});
+
+export const updateCommissionWorkflow = asyncHandler(async (req, res) => {
+	await transactionService.updateCommissionWorkflow({
+		id: req.validated.params.id,
+		actor: req.user,
+		data: req.body,
+	});
+	ApiResponse.success(res, null, "Commission workflow updated");
+});

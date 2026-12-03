@@ -14,7 +14,12 @@ export const SOURCES = [
 // Entries from this source need an agent; for any other source the agent is dropped.
 export const AGENT_SOURCE = 'Agents';
 
+// `status` remains on old commission subdocuments for backwards compatibility.
+// New commission workflow uses the explicit values below.
 export const COMMISSION_STATUSES = ['received', 'pending'];
+export const COMMISSION_APPROVAL_STATUSES = ['pending_approval', 'approved', 'rejected'];
+export const COMMISSION_ENTRY_STATUSES = ['not_entered', 'entered'];
+export const COMMISSION_PAYMENT_STATUSES = ['pending_payment', 'received'];
 
 export const FREQUENCIES = ['monthly', 'quarterly', 'half-yearly', 'yearly', 'single'];
 

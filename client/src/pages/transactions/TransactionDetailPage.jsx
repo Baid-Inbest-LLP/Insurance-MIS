@@ -1,6 +1,8 @@
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES } from "../../constants";
 import {
+  COMMISSION_APPROVAL_STATUSES,
+  COMMISSION_PAYMENT_STATUSES,
   COMMISSION_STATUSES,
   FREQUENCIES,
   TRANSACTION_KINDS,
@@ -53,12 +55,17 @@ function Stat({ label, children }) {
 
 export default function TransactionDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { data: user } = useMe();
   const { data: transaction, isLoading, error } = useTransaction(id);
+  const returnToCommissionEntry = searchParams.get("from") === "commission-entries";
 
   const backLink = (
-    <Link to={ROUTES.TRANSACTIONS} className="btn-secondary whitespace-nowrap">
-      ← Transactions
+    <Link
+      to={returnToCommissionEntry ? ROUTES.COMMISSION_ENTRIES : ROUTES.TRANSACTIONS}
+      className="btn-secondary whitespace-nowrap"
+    >
+      ← {returnToCommissionEntry ? "Commission Entry" : "Transactions"}
     </Link>
   );
 
@@ -84,9 +91,10 @@ export default function TransactionDetailPage() {
   }
 
   const t = transaction;
-  const commissionStatus =
-    COMMISSION_STATUSES.find((item) => item.value === t.commission?.status) ??
-    {};
+  const commissionStatus = COMMISSION_STATUSES.find((item) => item.value === t.commission?.status) ?? {};
+  const approvalStatus = COMMISSION_APPROVAL_STATUSES.find((item) => item.value === t.commissionWorkflow?.approvalStatus);
+  const paymentStatus = COMMISSION_PAYMENT_STATUSES.find((item) => item.value === t.commissionWorkflow?.paymentStatus);
+  const commissionHistory = t.commissionWorkflowHistory ?? [];
   const isGi = t.kind === TRANSACTION_KINDS.GI;
 
   return (
@@ -223,16 +231,36 @@ export default function TransactionDetailPage() {
                   </Detail>
                 </>
               )}
-              <Detail label="Commission Status">
-                <span className={commissionStatus.className}>
-                  {commissionStatus.label}
-                </span>
+              <Detail label="Commission Approval">{approvalStatus?.label ?? "Pending insurer approval"}</Detail>
+              <Detail label="Commission Entry">{t.commissionWorkflow?.entryStatus === "entered" ? "Entered" : "Not entered"}</Detail>
+              <Detail label="Commission Payment Status">
+                <span className={commissionStatus.className}>{paymentStatus?.label ?? commissionStatus.label ?? "—"}</span>
               </Detail>
             </>
           ) : (
             <Detail label="Commission">No commission added yet</Detail>
           )}
         </Section>
+      )}
+
+      {canViewCommission(user) && commissionHistory.length > 0 && (
+        <section className="card p-6">
+          <h3 className="company-form-section-title mb-4">Commission Workflow History</h3>
+          <div className="space-y-3">
+            {commissionHistory.slice().reverse().map((entry, index) => (
+              <div key={`${entry.changedAt}-${index}`} className="border-b border-gray-100 pb-3 last:border-0 last:pb-0">
+                <p className="detail-value">
+                  {String(entry.action ?? 'update').replace('-', ' ')}
+                  {' · '}
+                  {entry.changedBy?.name ?? 'System'}
+                  {' · '}
+                  {formatDate(entry.changedAt)}
+                </p>
+                {entry.reason && <p className="company-form-section-hint mt-1">{entry.reason}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       <Section title="Record">

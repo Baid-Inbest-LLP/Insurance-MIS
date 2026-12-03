@@ -32,11 +32,12 @@ const DETAIL_POPULATE = [
 	{ path: "branch", select: "label" },
 	{ path: "agent", select: "name" },
 	{ path: "createdBy", select: "name" },
+  { path: "commissionWorkflowHistory.changedBy", select: "name" },
 ];
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob groupName bqp source premium createdBy";
+	"kind department branch policyDate policyNo clientName insurer businessType lob groupName bqp source premium createdBy commission commissionWorkflow";
 const LIST_POPULATE = [{ path: "branch", select: "label" }];
 
 const hasDepartment = (actor, departmentId) =>
@@ -58,17 +59,28 @@ const canModify = (actor, transaction) => {
 // Premium employees never see commission; everyone else sees it on the transactions they can read.
 export const canViewCommission = (actor) => actor.role !== ROLES.EMP_PREMIUM;
 
-// Superadmin and admin manage commission everywhere, a HOD inside their departments, and a
-// commission employee only on the entries they created.
-const canManageCommission = (actor, { department, createdBy }) => {
+// Commission work is deliberately narrower than policy editing. Commission
+// employees can process any policy in an assigned department, but cannot alter
+// its premium or policy details through the normal update endpoint.
+const canManageCommissionWorkflow = (actor, transaction) => {
+	if (!canViewCommission(actor)) return false;
 	if (!isStaffRole(actor.role)) return true;
-	if (!hasDepartment(actor, department)) return false;
-	if (isHod(actor.role)) return true;
-	return actor.role === ROLES.EMP_COMMISSION && createdBy.equals(actor._id);
+	return hasDepartment(actor, transaction.department) &&
+		(isHod(actor.role) || actor.role === ROLES.EMP_COMMISSION);
 };
 
-const assertCanManageCommission = (allowed) => {
-	if (!allowed) throw ApiError.forbidden("You do not have permission to manage commission");
+const legacyWorkflow = (transaction) => {
+	const saved = transaction.commissionWorkflow;
+	if (saved?.approvalStatus)
+		return { ...(saved.toObject?.() ?? saved), version: saved.version ?? 0 };
+	if (!transaction.commission)
+    return { approvalStatus: "pending_approval", entryStatus: "not_entered", paymentStatus: null, version: 0 };
+	return {
+		approvalStatus: "approved",
+		entryStatus: "entered",
+		paymentStatus: transaction.commission.status === "received" ? "received" : "pending_payment",
+    version: 0,
+	};
 };
 
 const canDelete = (actor, transaction) =>
@@ -191,6 +203,7 @@ const toTransactionDto = (transaction, names) => {
 
 	dto.agent = agent ? { _id: agent._id, name: agent.name } : null;
 	dto.branch = { _id: branch._id, code: branch.label };
+	dto.commissionWorkflow = legacyWorkflow(transaction);
 	return dto;
 };
 
@@ -203,6 +216,7 @@ const toListItem = ({ branch, ...transaction }, names) => ({
 	lob: masterItem(transaction, "lob", names, transaction.department),
 	groupName: masterItem(transaction, "groupName", names, transaction.department),
 	bqp: masterItem(transaction, "bqp", names, transaction.department),
+	commissionWorkflow: legacyWorkflow(transaction),
 });
 
 // `transactions` are plain records; the references named in `populate` are filled in
@@ -278,7 +292,11 @@ export const getTransaction = async ({ id, actor }) => {
 	if (!transaction) throw ApiError.notFound("Policy not found");
 
 	assertCanWorkIn(actor, transaction.department);
-	if (isStaffRole(actor.role) && !isHod(actor.role) && !transaction.createdBy.equals(actor._id))
+	// Commission employees must be able to read any policy in their permitted
+	// department from the Commission Entry queue. Policy/premium edit rules stay
+	// unchanged in updateTransaction.
+	const canReadDepartmentPolicy = actor.role === ROLES.EMP_COMMISSION && hasDepartment(actor, transaction.department);
+	if (isStaffRole(actor.role) && !isHod(actor.role) && !canReadDepartmentPolicy && !transaction.createdBy.equals(actor._id))
 		throw ApiError.forbidden("You do not have permission to view this policy");
 	const [dto] = await hydrate([transaction], { populate: DETAIL_POPULATE, toDto: toTransactionDto });
 	if (!canViewCommission(actor)) delete dto.commission;
@@ -288,14 +306,18 @@ export const getTransaction = async ({ id, actor }) => {
 export const createTransaction = async ({ actor, data }) => {
 	assertCanWorkIn(actor, data.department);
 	if (data.commission)
-		assertCanManageCommission(
-			canManageCommission(actor, { department: data.department, createdBy: actor._id }),
-		);
+		throw ApiError.badRequest("Add the policy first, then enter commission through Commission Entry");
 	await assertReferences(data);
 
 	const Model = data.kind === TRANSACTION_KINDS.GI ? GiTransaction : LiTransaction;
 	try {
-		await Model.create({ ...data, createdBy: actor._id });
+		const commissionWorkflow = {
+			approvalStatus: "pending_approval",
+			entryStatus: "not_entered",
+			paymentStatus: null,
+			version: 0,
+		};
+		await Model.create({ ...data, commissionWorkflow, createdBy: actor._id });
 	} catch (error) {
 		rethrowDuplicate(error);
 	}
@@ -308,15 +330,12 @@ export const updateTransaction = async ({ id, actor, data }) => {
 		throw ApiError.forbidden("You do not have permission to edit this policy");
 
 	const { kind, department, commission, ...fields } = data;
+	if (commission)
+		throw ApiError.badRequest("Update commission through Commission Entry so approval, payment, and audit history stay consistent");
 	if (kind !== transaction.kind)
 		throw ApiError.badRequest("Policy type cannot be changed");
 	if (!transaction.department.equals(department))
 		throw ApiError.badRequest("Department cannot be changed");
-
-	// Commission is replaced like every other field, but only by someone allowed to manage it;
-	// for anyone else the stored commission is left exactly as it is.
-	const manageCommission = canManageCommission(actor, transaction);
-	if (commission) assertCanManageCommission(manageCommission);
 
 	await assertReferences(data, transaction);
 
@@ -326,7 +345,6 @@ export const updateTransaction = async ({ id, actor, data }) => {
 		Object.entries(fields).filter(([, value]) => value !== undefined),
 	);
 	transaction.set({ ...sent, updatedBy: actor._id });
-	if (manageCommission) transaction.set("commission", commission);
 
 	try {
 		await transaction.save();
@@ -343,4 +361,183 @@ export const deleteTransaction = async ({ id, actor }) => {
 	transaction.deletedAt = new Date();
 	transaction.updatedBy = actor._id;
 	await transaction.save();
+};
+
+const commissionTabQuery = (tab) => {
+	const legacy = { commissionWorkflow: { $exists: false } };
+	if (tab === "pending-entry")
+		return {
+			$or: [
+				{ "commissionWorkflow.approvalStatus": "pending_approval" },
+				{ "commissionWorkflow.approvalStatus": "approved", "commissionWorkflow.entryStatus": "not_entered" },
+				{ ...legacy, commission: { $exists: false } },
+			],
+		};
+	// A commission entry is finished when an amount has been recorded, whether
+	// its payment is still pending or has arrived. Rejected policies are also a
+	// completed workflow outcome and must remain visible for audit purposes.
+	return {
+		$or: [
+			{ "commissionWorkflow.entryStatus": "entered" },
+			{ "commissionWorkflow.approvalStatus": "rejected" },
+			{ ...legacy, "commission.status": { $in: ["pending", "received"] } },
+		],
+	};
+};
+
+// A department-scoped queue for commission staff. It intentionally does not
+// apply the normal employee `createdBy` restriction: premium and commission
+// entry are separate responsibilities.
+export const listCommissionEntries = async ({ actor, filters }) => {
+	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
+	const query = { deletedAt: null, ...commissionTabQuery(filters.tab) };
+	if (isStaffRole(actor.role)) {
+		if (filters.department) assertCanWorkIn(actor, filters.department);
+		query.department = filters.department ?? { $in: actor.departments };
+	} else if (filters.department) query.department = filters.department;
+
+	const [total, transactions] = await Promise.all([
+		Transaction.countDocuments(query),
+		Transaction.find(query)
+			.select(LIST_FIELDS)
+			.sort({ policyDate: -1, _id: -1 })
+			.skip((filters.page - 1) * filters.limit)
+			.limit(filters.limit)
+			.lean(),
+	]);
+	return {
+		items: await hydrate(transactions, { populate: LIST_POPULATE, toDto: toListItem }),
+		pagination: { page: filters.page, pages: Math.ceil(total / filters.limit) || 1, total, limit: filters.limit },
+	};
+};
+
+const workflowSnapshot = (workflow, commission) => ({
+	approvalStatus: workflow.approvalStatus,
+	entryStatus: workflow.entryStatus,
+	paymentStatus: workflow.paymentStatus,
+	approvalDate: workflow.approvalDate ?? null,
+	entryDate: workflow.entryDate ?? null,
+	receivedDate: workflow.receivedDate ?? null,
+	insurerApprovalReference: workflow.insurerApprovalReference ?? null,
+	paymentReference: workflow.paymentReference ?? null,
+	commission: commission?.toObject?.() ?? commission ?? null,
+});
+
+const isWorkflowCorrector = (actor) => !isStaffRole(actor.role) || isHod(actor.role);
+
+// Updates are atomic against the workflow version. That prevents a second
+// processor from saving stale values over the first processor's decision.
+export const updateCommissionWorkflow = async ({ id, actor, data }) => {
+	const transaction = await findLiveTransaction(id);
+	if (!canManageCommissionWorkflow(actor, transaction))
+		throw ApiError.forbidden("You do not have permission to manage commission for this policy");
+
+	const current = legacyWorkflow(transaction);
+	const currentVersion = current.version ?? 0;
+	if (data.expectedVersion !== currentVersion)
+		throw ApiError.conflict("This commission entry was updated by another user. Reload it before saving.");
+
+	const approvalStatus = data.approvalStatus ?? current.approvalStatus;
+	const hasStoredCommission = Boolean(transaction.commission);
+	const hasCommission = Boolean(data.commission ?? transaction.commission);
+	const approvalChanged = approvalStatus !== current.approvalStatus;
+	const paymentChanged = data.paymentStatus && data.paymentStatus !== current.paymentStatus;
+	const changingEnteredAmount = Boolean(data.commission) && current.entryStatus === "entered";
+	const reopensDecision =
+		(current.approvalStatus !== "pending_approval" && approvalStatus === "pending_approval") ||
+		(current.approvalStatus === "rejected" && approvalStatus !== "rejected");
+	const reversesPayment = current.paymentStatus === "received" && data.paymentStatus === "pending_payment";
+	const correction = changingEnteredAmount || reopensDecision || reversesPayment;
+
+	if (correction && !isWorkflowCorrector(actor))
+		throw ApiError.forbidden("Only an HOD or administrator can correct an entered commission or received payment");
+	if (correction && !data.remarks)
+		throw ApiError.badRequest("A correction reason is required in remarks");
+	if (approvalStatus === "pending_approval" && hasCommission)
+		throw ApiError.badRequest("A policy with an entered commission cannot be returned to pending approval");
+	if (approvalStatus === "rejected" && (data.commission || hasStoredCommission))
+		throw ApiError.badRequest("A rejected commission cannot have a commission amount");
+	if (data.commission && approvalStatus !== "approved")
+		throw ApiError.badRequest("Approve the commission before entering an amount");
+
+	const now = new Date();
+	const next = {
+		...current,
+		approvalStatus,
+		version: currentVersion + 1,
+		...(data.insurerApprovalReference !== undefined && { insurerApprovalReference: data.insurerApprovalReference }),
+		...(data.paymentReference !== undefined && { paymentReference: data.paymentReference }),
+		...(data.remarks !== undefined && { remarks: data.remarks }),
+	};
+	if (approvalStatus === "approved" && approvalChanged) next.approvalDate = now;
+	if (approvalStatus === "rejected") {
+		next.entryStatus = "not_entered";
+		next.paymentStatus = null;
+		next.receivedDate = null;
+	} else if (data.commission) {
+		next.entryStatus = "entered";
+		next.entryDate = current.entryDate ?? now;
+		next.enteredBy = current.enteredBy ?? actor._id;
+		next.paymentStatus = data.paymentStatus ?? current.paymentStatus ?? "pending_payment";
+	} else if (!hasCommission) {
+		next.entryStatus = "not_entered";
+		next.paymentStatus = null;
+	}
+	if (data.paymentStatus) {
+		if (next.entryStatus !== "entered")
+			throw ApiError.badRequest("Enter the commission amount before updating payment status");
+		next.paymentStatus = data.paymentStatus;
+		if (data.paymentStatus === "received") next.receivedDate = current.receivedDate ?? now;
+		if (data.paymentStatus === "pending_payment") next.receivedDate = null;
+	}
+	if (
+		next.paymentStatus === "received" &&
+		current.paymentStatus !== "received" &&
+		!next.paymentReference
+	)
+		throw ApiError.badRequest("A payment reference is required when marking commission as received");
+
+	const storedCommission = transaction.commission?.toObject?.() ?? transaction.commission;
+	// Keep the legacy commission status synchronized because the existing reports
+	// and dashboard still aggregate from it while the richer workflow is adopted.
+	const nextCommission = data.commission
+		? { ...data.commission, status: next.paymentStatus === "received" ? "received" : "pending" }
+		: storedCommission
+			? { ...storedCommission, status: next.paymentStatus === "received" ? "received" : "pending" }
+			: null;
+	const action = correction
+		? "correction"
+		: approvalChanged
+			? "approval"
+			: data.commission
+				? "commission-entry"
+				: paymentChanged
+					? "payment"
+					: "note";
+	const history = {
+		action,
+		changedBy: actor._id,
+		changedAt: now,
+		...(data.remarks && { reason: data.remarks }),
+		before: workflowSnapshot(current, transaction.commission),
+		after: workflowSnapshot(next, nextCommission),
+	};
+	const versionFilter =
+		currentVersion === 0
+			? { $or: [{ "commissionWorkflow.version": 0 }, { "commissionWorkflow.version": { $exists: false } }] }
+			: { "commissionWorkflow.version": currentVersion };
+	const updated = await transaction.constructor.updateOne(
+		{ _id: transaction._id, deletedAt: null, ...versionFilter },
+		{
+			$set: {
+				commissionWorkflow: next,
+				updatedBy: actor._id,
+				...((data.commission || paymentChanged) && nextCommission && { commission: nextCommission }),
+			},
+			$push: { commissionWorkflowHistory: history },
+		},
+		{ runValidators: true },
+	);
+	if (updated.modifiedCount !== 1)
+		throw ApiError.conflict("This commission entry was updated by another user. Reload it before saving.");
 };

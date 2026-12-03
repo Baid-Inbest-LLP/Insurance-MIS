@@ -5,7 +5,7 @@ const MEASURES = [
   { key: 'premium', header: 'Premium' },
   { key: 'commission', header: 'Commission', commission: true },
   { key: 'received', header: 'Received', commission: true, className: 'commission-status-received' },
-  { key: 'pending', header: 'Pending', commission: true, className: 'commission-status-pending' },
+  { key: 'pending', header: 'Pending Payment', commission: true, className: 'commission-status-pending' },
 ];
 
 const CommissionReport = () => (
