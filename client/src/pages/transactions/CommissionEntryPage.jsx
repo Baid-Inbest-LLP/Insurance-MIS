@@ -20,8 +20,8 @@ import useReportScope from '../reports/useReportScope';
 import TransactionForm from './TransactionForm';
 
 const TABS = [
-  ['pending-entry', 'Pending Entry'],
-  ['completed-entry', 'Completed Entry'],
+  ['pending-entry', 'Pending'],
+  ['completed-entry', 'Entry Done'],
 ];
 
 const amount = (value) => (value === '' ? 0 : Number(value));
@@ -216,7 +216,7 @@ export default function CommissionEntryPage() {
     { key: 'premium', header: 'Premium', align: 'right', render: (row) => formatCurrency(row.premium) },
     { key: 'approval', header: 'Approval', render: (row) => COMMISSION_APPROVAL_STATUSES.find((item) => item.value === row.commissionWorkflow.approvalStatus)?.label },
     { key: 'entry', header: 'Entry Status', render: (row) => row.commissionWorkflow.entryStatus === 'entered' ? 'Entered' : 'Not entered' },
-    { key: 'payment', header: 'Payment Status', render: (row) => COMMISSION_PAYMENT_STATUSES.find((item) => item.value === row.commissionWorkflow.paymentStatus)?.label ?? '-' },
+    { key: 'payment', header: 'Commission Status', render: (row) => COMMISSION_PAYMENT_STATUSES.find((item) => item.value === row.commissionWorkflow.paymentStatus)?.label ?? '-' },
     {
       key: 'actions', header: 'Actions', align: 'center', render: (row) => {
         const staff = isStaffRole(user?.role);

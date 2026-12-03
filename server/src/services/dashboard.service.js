@@ -276,7 +276,7 @@ export const getDashboardSection = async ({ actor, filters }) => {
     ]);
     return withMeta({ commissionStatus: [
       { id: 'received', name: 'Received', premium: round(summary?.received), policies: 0, isDrillable: false },
-      { id: 'pending_payment', name: 'Pending Payment', premium: round(summary?.pending), policies: 0, isDrillable: false },
+      { id: 'pending_payment', name: 'Pending', premium: round(summary?.pending), policies: 0, isDrillable: false },
     ] });
   }
 
@@ -428,7 +428,7 @@ export const getDashboard = async ({ actor, filters }) => {
     ...(includeCommission && {
       commissionStatus: [
         { id: 'received', name: 'Received', premium: round(commissionStatus.received), policies: 0, isDrillable: false },
-        { id: 'pending_payment', name: 'Pending Payment', premium: round(commissionStatus.pending), policies: 0, isDrillable: false },
+        { id: 'pending_payment', name: 'Pending', premium: round(commissionStatus.pending), policies: 0, isDrillable: false },
       ],
       odTpCommission: [
         { id: 'od', name: 'OD Commission', premium: round(odTp.od), policies: 0, isDrillable: false },

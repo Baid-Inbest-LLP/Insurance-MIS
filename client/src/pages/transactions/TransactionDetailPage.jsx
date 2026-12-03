@@ -65,7 +65,7 @@ export default function TransactionDetailPage() {
       to={returnToCommissionEntry ? ROUTES.COMMISSION_ENTRIES : ROUTES.TRANSACTIONS}
       className="btn-secondary whitespace-nowrap"
     >
-      ← {returnToCommissionEntry ? "Commission Entry" : "Transactions"}
+      ← {returnToCommissionEntry ? "Commission Entry" : "Policies"}
     </Link>
   );
 

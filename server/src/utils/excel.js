@@ -18,6 +18,10 @@ const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const SNO_COLUMN = { header: "S.No.", key: "__sno", width: 7, align: "center" };
 const EMU_PER_PIXEL = 9525;
+// A single 48pt row is approximately 64px in Excel. Keeping every logo in
+// this band gives the header the same clean three-zone alignment as the PDF.
+const HEADER_BAND_HEIGHT_PX = 64;
+const HEADER_BAND_HEIGHT_PT = 48;
 
 const resolveTheme = (overrides = {}) => ({
   ...INBEST_REPORT_THEME,
@@ -61,6 +65,7 @@ const addLogo = ({
   worksheet,
   logo,
   columnCount,
+  leftColumnWidth,
   centerColumnWidth,
   rightColumnWidth,
   side,
@@ -82,6 +87,7 @@ const addLogo = ({
     Math.floor((columnWidth || 12) * 7 + 5);
   const centerColumnPixels = toColumnPixels(centerColumnWidth);
   const lastColumnPixels = toColumnPixels(rightColumnWidth);
+  const firstColumnPixels = toColumnPixels(leftColumnWidth);
   // For an even number of report columns, use the first column to the right of
   // centre. This puts the Sri logo in G for an A:L report and in D for A:G.
   const centerColumn = Math.floor(columnCount / 2);
@@ -92,8 +98,10 @@ const addLogo = ({
       ? centerColumnPixels
       : side === "right"
         ? lastColumnPixels
-        : 84;
+        : firstColumnPixels;
   const offsetPixels = Math.max((cellPixels - width) / 2, 0);
+  const logoHeight = logo.height || 62;
+  const verticalOffsetPixels = Math.max((HEADER_BAND_HEIGHT_PX - logoHeight) / 2, 0);
   const imageId = workbook.addImage(source);
   worksheet.addImage(imageId, {
     // Native offsets are EMUs. Fractional `col` anchors are scaled incorrectly
@@ -102,9 +110,9 @@ const addLogo = ({
       nativeCol: logoColumn,
       nativeColOff: Math.round(offsetPixels * EMU_PER_PIXEL),
       nativeRow: 0,
-      nativeRowOff: 0,
+      nativeRowOff: Math.round(verticalOffsetPixels * EMU_PER_PIXEL),
     },
-    ext: { width, height: logo.height || 62 },
+    ext: { width, height: logoHeight },
   });
 };
 
@@ -127,17 +135,17 @@ const addReportHeader = ({
   branding,
   theme,
   headerColumnCount,
+  leftColumnWidth,
   centerColumnWidth,
   rightColumnWidth,
 }) => {
   const columnCount = headerColumnCount;
   const brand = { ...DEFAULT_BRANDING, ...branding };
-  let row = 3;
+  let row = 2;
 
-  // A 58px logo needs more than Excel's two default row heights. Reserve a
-  // dedicated header band so it ends before the title row begins.
-  worksheet.getRow(1).height = 22;
-  worksheet.getRow(2).height = 22;
+  // One fixed logo band prevents the middle and right logos from drifting up
+  // or down between report types. The title always begins beneath that band.
+  worksheet.getRow(1).height = HEADER_BAND_HEIGHT_PT;
 
   if (!brand.centerLogo && !brand.leftLogo && !brand.logo && !brand.rightLogo) {
     addCentredLine({
@@ -153,6 +161,7 @@ const addReportHeader = ({
     worksheet,
     logo: brand.centerLogo || brand.leftLogo || brand.logo,
     columnCount,
+    leftColumnWidth,
     centerColumnWidth,
     side: "center",
   });
@@ -161,11 +170,12 @@ const addReportHeader = ({
     worksheet,
     logo: brand.rightLogo,
     columnCount,
+    leftColumnWidth,
     rightColumnWidth,
     side: "right",
   });
 
-  worksheet.getRow(row).height = 28;
+  worksheet.getRow(row).height = 24;
   addCentredLine({
     worksheet,
     row,
@@ -176,6 +186,7 @@ const addReportHeader = ({
   row += 1;
 
   if (subtitle) {
+    worksheet.getRow(row).height = 17;
     addCentredLine({
       worksheet,
       row,
@@ -187,7 +198,7 @@ const addReportHeader = ({
   }
 
   for (const line of meta) {
-    worksheet.getRow(row).height = 18;
+    worksheet.getRow(row).height = 15;
     addCentredLine({
       worksheet,
       row,
@@ -199,6 +210,22 @@ const addReportHeader = ({
   }
 
   return row + 1;
+};
+
+const applyWorkbookPageLayout = (worksheet, headerRowNumber, { orientation = "landscape" } = {}) => {
+  worksheet.pageSetup = {
+    paperSize: 9,
+    orientation,
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+    horizontalCentered: true,
+    margins: { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 },
+  };
+  worksheet.pageSetup.printTitlesRow = `1:${headerRowNumber}`;
+  worksheet.headerFooter = {
+    oddFooter: "&LInsurance MIS&CPage &P of &N&RGenerated &D &T",
+  };
 };
 
 /**
@@ -250,9 +277,11 @@ export const buildBrandedWorkbook = ({
     branding,
     theme,
     headerColumnCount,
+    leftColumnWidth: columns[0].width,
     centerColumnWidth: columns[Math.floor(columns.length / 2)].width,
     rightColumnWidth: columns[columns.length - 1].width,
   });
+  applyWorkbookPageLayout(worksheet, headerRowNumber);
 
   const headerRow = worksheet.getRow(headerRowNumber);
   headerRow.height = 20;
@@ -314,7 +343,7 @@ export const buildBrandedWorkbook = ({
     });
   }
 
-  worksheet.views = [{ showGridLines: false }];
+  worksheet.views = [{ showGridLines: false, state: "frozen", ySplit: headerRowNumber }];
   return workbook;
 };
 
@@ -361,17 +390,6 @@ export const buildAgentClientWiseWorkbook = ({
   ];
   worksheet.columns = columns.map((column) => ({ width: column.width }));
   worksheet.views = [{ showGridLines: false }];
-  worksheet.pageSetup = {
-    paperSize: 9,
-    orientation: "portrait",
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    margins: { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 },
-  };
-  worksheet.headerFooter = {
-    oddFooter: "&LInsurance MIS&CPage &P of &N&RGenerated &D &T",
-  };
 
   const headerRowNumber = addReportHeader({
     workbook,
@@ -381,10 +399,12 @@ export const buildAgentClientWiseWorkbook = ({
     branding,
     theme,
     headerColumnCount: columns.length,
+    leftColumnWidth: columns[0].width,
     centerColumnWidth: columns[Math.floor(columns.length / 2)].width,
     rightColumnWidth: columns[columns.length - 1].width,
   });
-  worksheet.pageSetup.printTitlesRow = `1:${headerRowNumber}`;
+  applyWorkbookPageLayout(worksheet, headerRowNumber, { orientation: "portrait" });
+  worksheet.views = [{ showGridLines: false, state: "frozen", ySplit: headerRowNumber }];
 
   const tableHeader = worksheet.getRow(headerRowNumber);
   tableHeader.height = 27;

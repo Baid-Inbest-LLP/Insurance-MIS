@@ -17,6 +17,8 @@ import {
 import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES } from "../../constants";
+import { ROLES } from "../../constants/roles";
+import { useMe } from "../../hooks/useAuth";
 import { useDashboard } from "../../hooks/useDashboard";
 import {
   formatCompactCurrency,
@@ -392,6 +394,7 @@ function Overview({
   initialLoading,
   initialError,
   initialRefetch,
+  commissionFirst = false,
 }) {
   const [period, setPeriod] = useDashboardPeriod("overview");
   const params = useMemo(() => nonEmptyParams(periodParams(period)), [period]);
@@ -405,7 +408,7 @@ function Overview({
   const isError = useInitialData ? initialError : overviewQuery.isError;
   const retry = useInitialData ? initialRefetch : overviewQuery.refetch;
   const kpis = data?.kpis;
-  const cards = [
+  const premiumCards = [
     {
       label: "Total Premium",
       value: formatCurrency(kpis?.premium),
@@ -424,17 +427,18 @@ function Overview({
       Icon: IconCurrencyRupee,
       tone: "bg-violet-100 text-violet-700",
     },
-    ...(data?.permissions?.commission
-      ? [
-          {
-            label: "Commission",
-            value: formatCurrency(kpis?.commission),
-            Icon: IconChartBar,
-            tone: "bg-amber-100 text-amber-700",
-          },
-        ]
-      : []),
   ];
+  const commissionCard = data?.permissions?.commission
+    ? {
+        label: "Commission",
+        value: formatCurrency(kpis?.commission),
+        Icon: IconChartBar,
+        tone: "bg-amber-100 text-amber-700",
+      }
+    : null;
+  const cards = commissionFirst && commissionCard
+    ? [commissionCard, ...premiumCards]
+    : [...premiumCards, ...(commissionCard ? [commissionCard] : [])];
   return (
     <section className="dashboard-overview space-y-3">
       <div className="flex justify-end">
@@ -477,6 +481,8 @@ function Overview({
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { data: user } = useMe();
+  const isCommissionEmployee = user?.role === ROLES.EMP_COMMISSION;
   const initialQuery = useDashboard({ section: "initial" });
   const initialData = initialQuery.data;
   const years = initialData?.years ?? [];
@@ -490,10 +496,37 @@ export default function HomePage() {
     navigate(
       `/transactions?${new URLSearchParams({ ...params, ...extra }).toString()}`,
     );
+  const commissionDashboards = initialData?.permissions?.commission ? (
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+      <DashboardPanel heading="Received vs Pending Commission" section="commission-status" periodKey="commission-status" years={years} onDrillDown={drillDown} {...initialProps}>
+        {({ data }) => <Ranking rows={data?.commissionStatus ?? []} onSelect={() => {}} />}
+      </DashboardPanel>
+      <DashboardPanel heading="Monthly Premium vs Commission" section="monthly-commission" periodKey="monthly-commission" years={years} onDrillDown={drillDown} {...initialProps}>
+        {({ data }) => {
+          const rows = (data?.monthly ?? []).map((row) => ({ ...row, label: monthLabel(row.month) }));
+          return rows.length ? (
+            <ResponsiveContainer width="100%" height={250}>
+              <BarChart data={rows}>
+                <XAxis dataKey="label" tick={{ fontSize: 12 }} />
+                <YAxis tickFormatter={formatCompactCurrency} width={72} tick={{ fontSize: 11 }} />
+                <Tooltip content={<PremiumTooltip />} cursor={false} />
+                <Bar dataKey="premium" name="Premium" fill="#0f6b8d" radius={[4, 4, 0, 0]} activeBar={false} />
+                <Bar dataKey="commission" name="Commission" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : <EmptyChart />;
+        }}
+      </DashboardPanel>
+      <DashboardPanel heading="OD vs TP Commission" section="od-tp-commission" periodKey="od-tp-commission" years={years} onDrillDown={drillDown} {...initialProps}>
+        {({ data }) => <Ranking rows={data?.odTpCommission ?? []} onSelect={() => {}} />}
+      </DashboardPanel>
+    </div>
+  ) : null;
 
   return (
     <div className="space-y-4">
-      <Overview onDrillDown={drillDown} years={years} {...initialProps} />
+      <Overview commissionFirst={isCommissionEmployee} onDrillDown={drillDown} years={years} {...initialProps} />
+      {isCommissionEmployee && commissionDashboards}
       <div className="dashboard-grid-trend-company">
         <DashboardPanel
           heading="Monthly Premium Collection"
@@ -701,55 +734,7 @@ export default function HomePage() {
           )}
         </DashboardPanel>
       </div>
-      {initialData?.permissions?.commission && (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          <DashboardPanel
-            heading="Received vs Pending Payment"
-            section="commission-status"
-            periodKey="commission-status"
-            years={years}
-            onDrillDown={drillDown}
-            {...initialProps}
-          >
-            {({ data }) => (
-              <Ranking rows={data?.commissionStatus ?? []} onSelect={() => {}} />
-            )}
-          </DashboardPanel>
-          <DashboardPanel
-            heading="Monthly Premium vs Commission"
-            section="monthly-commission"
-            periodKey="monthly-commission"
-            years={years}
-            onDrillDown={drillDown}
-            {...initialProps}
-          >
-            {({ data }) => {
-              const rows = (data?.monthly ?? []).map((row) => ({ ...row, label: monthLabel(row.month) }));
-              return rows.length ? (
-                <ResponsiveContainer width="100%" height={250}>
-                  <BarChart data={rows}>
-                    <XAxis dataKey="label" tick={{ fontSize: 12 }} />
-                    <YAxis tickFormatter={formatCompactCurrency} width={72} tick={{ fontSize: 11 }} />
-                    <Tooltip content={<PremiumTooltip />} cursor={false} />
-                    <Bar dataKey="premium" name="Premium" fill="#0f6b8d" radius={[4, 4, 0, 0]} activeBar={false} />
-                    <Bar dataKey="commission" name="Commission" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : <EmptyChart />;
-            }}
-          </DashboardPanel>
-          <DashboardPanel
-            heading="OD vs TP Commission"
-            section="od-tp-commission"
-            periodKey="od-tp-commission"
-            years={years}
-            onDrillDown={drillDown}
-            {...initialProps}
-          >
-            {({ data }) => <Ranking rows={data?.odTpCommission ?? []} onSelect={() => {}} />}
-          </DashboardPanel>
-        </div>
-      )}
+      {!isCommissionEmployee && commissionDashboards}
     </div>
   );
 }
