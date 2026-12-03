@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 // Reusable visual system matching the supplied report screenshot.
 export const INBEST_REPORT_THEME = {
   fontName: "Calibri",
-  title: { size: 16, bold: true, color: { argb: "FF002E86" } },
+  title: { size: 20, bold: true, color: { argb: "FF002E86" } },
   subtitle: { size: 10, color: { argb: "FF5B6B86" } },
   meta: { size: 10, color: { argb: "FF5B6B86" } },
   header: { size: 11, bold: true, color: { argb: "FFFFFFFF" } },
@@ -18,10 +18,10 @@ const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const SNO_COLUMN = { header: "S.No.", key: "__sno", width: 7, align: "center" };
 const EMU_PER_PIXEL = 9525;
-// A single 48pt row is approximately 64px in Excel. Keeping every logo in
-// this band gives the header the same clean three-zone alignment as the PDF.
-const HEADER_BAND_HEIGHT_PX = 64;
-const HEADER_BAND_HEIGHT_PT = 48;
+// The supplied BSIBPL workbook keeps its logos in a compact two-row band
+// (about 59px). The title/date then sit below it, separate from the table.
+const HEADER_BAND_HEIGHT_PX = 59;
+const HEADER_BAND_ROW_HEIGHT_PT = 22;
 
 const resolveTheme = (overrides = {}) => ({
   ...INBEST_REPORT_THEME,
@@ -80,7 +80,6 @@ const addLogo = ({
         : null;
   if (!source) return;
 
-  const width = logo.width || 62;
   // Excel column widths are character units. In Calibri 11, convert them to
   // display pixels before creating the native drawing offset.
   const toColumnPixels = (columnWidth) =>
@@ -99,9 +98,27 @@ const addLogo = ({
       : side === "right"
         ? lastColumnPixels
         : firstColumnPixels;
-  const offsetPixels = Math.max((cellPixels - width) / 2, 0);
-  const logoHeight = logo.height || 62;
-  const verticalOffsetPixels = Math.max((HEADER_BAND_HEIGHT_PX - logoHeight) / 2, 0);
+  // Images are drawings rather than cell content, so Excel will let them
+  // bleed into neighbouring columns unless their size is capped explicitly.
+  // Keep a small gutter on both sides and preserve the source aspect ratio.
+  const requestedWidth = logo.width || 62;
+  const requestedHeight = logo.height || 62;
+  const availableWidth = Math.max(cellPixels - 8, 1);
+  const width = Math.min(requestedWidth, availableWidth);
+  const logoHeight = Math.round(requestedHeight * (width / requestedWidth));
+  const maximumOffset = Math.max(cellPixels - width - 4, 4);
+  const offsetPixels = Math.min(
+    Math.max(
+      Number.isFinite(logo.xOffset)
+        ? logo.xOffset
+        : (cellPixels - width) / 2,
+      4,
+    ),
+    maximumOffset,
+  );
+  const verticalOffsetPixels = Number.isFinite(logo.yOffset)
+    ? logo.yOffset
+    : Math.max((HEADER_BAND_HEIGHT_PX - logoHeight) / 2, 0);
   const imageId = workbook.addImage(source);
   worksheet.addImage(imageId, {
     // Native offsets are EMUs. Fractional `col` anchors are scaled incorrectly
@@ -116,12 +133,45 @@ const addLogo = ({
   });
 };
 
-const addCentredLine = ({ worksheet, row, columnCount, value, font }) => {
-  worksheet.mergeCells(row, 1, row, columnCount);
-  const cell = worksheet.getCell(row, 1);
+const addCentredLine = ({
+  worksheet,
+  row,
+  columnCount,
+  value,
+  font,
+  startColumn = 1,
+  endColumn = columnCount,
+  wrapText = true,
+}) => {
+  worksheet.mergeCells(row, startColumn, row, endColumn);
+  const cell = worksheet.getCell(row, startColumn);
   cell.value = value;
   cell.font = font;
-  cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+  cell.alignment = { horizontal: "center", vertical: "middle", wrapText };
+};
+
+const addCompanyInfoBlock = ({ worksheet, companyInfo, theme }) => {
+  if (!companyInfo) return;
+  const code = companyInfo.code || companyInfo.name || "BSIBPL";
+  worksheet.mergeCells(1, 1, 1, 2);
+  const codeCell = worksheet.getCell(1, 1);
+  codeCell.value = code;
+  codeCell.font = { name: theme.fontName, size: 20, bold: true, color: { argb: "FF00A5DF" } };
+  codeCell.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+
+  // These rows also hold the title/date in the middle columns. Merge the
+  // company detail area only on the left and use line breaks so its legal
+  // details stay compact instead of inheriting the title-row gaps.
+  worksheet.mergeCells(2, 1, 5, 2);
+  const detailsCell = worksheet.getCell(2, 1);
+  detailsCell.value = [
+    companyInfo.name,
+    companyInfo.cinOrLlp ? `CIN :- ${companyInfo.cinOrLlp}` : "",
+    companyInfo.registrationNumber ? `REG No :- ${companyInfo.registrationNumber}` : "",
+    companyInfo.gst ? `GST No :- ${companyInfo.gst}` : "",
+  ].filter(Boolean).join("\n");
+  detailsCell.font = { name: theme.fontName, size: 8, bold: true, color: { argb: "FF000000" } };
+  detailsCell.alignment = { horizontal: "left", vertical: "top", wrapText: true };
 };
 
 // Branding is optional. Each logo can be supplied as a PNG/JPEG buffer, base64 value
@@ -141,11 +191,21 @@ const addReportHeader = ({
 }) => {
   const columnCount = headerColumnCount;
   const brand = { ...DEFAULT_BRANDING, ...branding };
-  let row = 2;
+  let row = 3;
+  const hasCompanyInfo = Boolean(brand.companyInfo);
+  // Keep title/date clear of the company block at A:B and the right logo.
+  // Use every available middle column so longer titles such as Office Wise
+  // Report stay on one line instead of wrapping into the policy-date row.
+  const titleStartColumn = hasCompanyInfo && columnCount >= 5 ? 3 : 1;
+  const titleEndColumn = hasCompanyInfo && columnCount >= 5
+    ? Math.max(titleStartColumn, columnCount - 1)
+    : columnCount;
 
-  // One fixed logo band prevents the middle and right logos from drifting up
-  // or down between report types. The title always begins beneath that band.
-  worksheet.getRow(1).height = HEADER_BAND_HEIGHT_PT;
+  // Two compact logo rows match the BSIBPL Excel reference. Keeping the logo
+  // band fixed prevents the middle and right logos from drifting between
+  // report types, while the title always begins underneath it.
+  worksheet.getRow(1).height = HEADER_BAND_ROW_HEIGHT_PT;
+  worksheet.getRow(2).height = HEADER_BAND_ROW_HEIGHT_PT;
 
   if (!brand.centerLogo && !brand.leftLogo && !brand.logo && !brand.rightLogo) {
     addCentredLine({
@@ -156,10 +216,11 @@ const addReportHeader = ({
       font: { name: theme.fontName, ...theme.subtitle },
     });
   }
+  addCompanyInfoBlock({ worksheet, companyInfo: brand.companyInfo, theme });
   addLogo({
     workbook,
     worksheet,
-    logo: brand.centerLogo || brand.leftLogo || brand.logo,
+    logo: brand.centerLogo || brand.logo,
     columnCount,
     leftColumnWidth,
     centerColumnWidth,
@@ -175,13 +236,16 @@ const addReportHeader = ({
     side: "right",
   });
 
-  worksheet.getRow(row).height = 24;
+  worksheet.getRow(row).height = 28;
   addCentredLine({
     worksheet,
     row,
     columnCount,
     value: title,
     font: { name: theme.fontName, ...theme.title },
+    startColumn: titleStartColumn,
+    endColumn: titleEndColumn,
+    wrapText: false,
   });
   row += 1;
 
@@ -193,18 +257,22 @@ const addReportHeader = ({
       columnCount,
       value: subtitle,
       font: { name: theme.fontName, ...theme.meta },
+      startColumn: titleStartColumn,
+      endColumn: titleEndColumn,
     });
     row += 1;
   }
 
   for (const line of meta) {
-    worksheet.getRow(row).height = 15;
+    worksheet.getRow(row).height = 18;
     addCentredLine({
       worksheet,
       row,
       columnCount,
       value: line,
       font: { name: theme.fontName, ...theme.meta },
+      startColumn: titleStartColumn,
+      endColumn: titleEndColumn,
     });
     row += 1;
   }
@@ -213,6 +281,9 @@ const addReportHeader = ({
 };
 
 const applyWorkbookPageLayout = (worksheet, headerRowNumber, { orientation = "landscape" } = {}) => {
+  // The report table supplies its own borders. Hide worksheet gridlines so
+  // Excel does not draw a stray horizontal line through the blank header area.
+  worksheet.views = [{ showGridLines: false }];
   worksheet.pageSetup = {
     paperSize: 9,
     orientation,
@@ -240,7 +311,7 @@ const applyWorkbookPageLayout = (worksheet, headerRowNumber, { orientation = "la
  * @param {Array} config.rows
  * @param {object} [config.totals]
  * @param {object} [config.branding] - { companyName, centerLogo?, rightLogo? }
- * Logos accept { buffer|base64|filename, extension, width?, height? }.
+ * Logos accept { buffer|base64|filename, extension, width?, height?, xOffset?, yOffset? }.
  * @param {object} [config.theme] - overrides for INBEST_REPORT_THEME
  */
 export const buildBrandedWorkbook = ({
@@ -256,7 +327,8 @@ export const buildBrandedWorkbook = ({
 }) => {
   const theme = resolveTheme(themeOverrides);
   const columns = [SNO_COLUMN, ...reportColumns];
-  // Keep the branding inside the table's final column, even for a narrow report.
+  // The header must never create a hidden extra column: the right logo belongs
+  // inside the final visible report column (Premium or Commission).
   const headerColumnCount = columns.length;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Insurance MIS";
@@ -277,9 +349,9 @@ export const buildBrandedWorkbook = ({
     branding,
     theme,
     headerColumnCount,
-    leftColumnWidth: columns[0].width,
-    centerColumnWidth: columns[Math.floor(columns.length / 2)].width,
-    rightColumnWidth: columns[columns.length - 1].width,
+    leftColumnWidth: worksheet.getColumn(1).width,
+    centerColumnWidth: worksheet.getColumn(Math.floor(headerColumnCount / 2) + 1).width,
+    rightColumnWidth: worksheet.getColumn(headerColumnCount).width,
   });
   applyWorkbookPageLayout(worksheet, headerRowNumber);
 

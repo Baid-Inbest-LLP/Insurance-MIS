@@ -11,8 +11,17 @@ const reportAsset = (name) => fileURLToPath(new URL(`../../assets/${name}`, impo
 
 const reportBranding = {
 	companyName: "Insurance MIS",
+	// Used only when a report has no selected company/reporting entity. Normal
+	// exports replace this with `report.companyInfo` from the Company schema.
+	companyInfo: {
+		code: "BSIBPL",
+		name: "BAID SOLUTIONS INSURANCE BROKING PVT LTD",
+		cinOrLlp: "U51909WB2012PTC172393",
+		registrationNumber: "831",
+		gst: "19AAECB8825F1ZJ",
+	},
 	centerLogo: { filename: reportAsset("shree_red.png"), extension: "png", width: 58, height: 58 },
-	rightLogo: { filename: reportAsset("Inbest_Logo(Blue).png"), extension: "png", width: 78, height: 58 },
+	rightLogo: { filename: reportAsset("Inbest_Logo(Blue).png"), extension: "png", width: 134, height: 98, yOffset: 16 },
 };
 
 const reportMeta = (filters) => {
@@ -67,7 +76,7 @@ const exportGroupedReport = ({ getReport, sheetName, title, filename, groupKey, 
 		const workbook = buildBrandedWorkbook({
 			sheetName,
 			title,
-			branding: reportBranding,
+			branding: { ...reportBranding, companyInfo: report.companyInfo || reportBranding.companyInfo },
 			meta: reportMeta(req.validated.query),
 			columns: columns(req.user),
 			rows: report.rows.map((row) => ({ ...row, [groupKey]: row[groupKey].name ?? "-" })),
@@ -112,7 +121,7 @@ export const exportLobWiseReport = asyncHandler(async (req, res) => {
 	const workbook = buildBrandedWorkbook({
 		sheetName: "LOB Wise",
 		title: "LOB Wise Report",
-		branding: reportBranding,
+		branding: { ...reportBranding, companyInfo: report.companyInfo || reportBranding.companyInfo },
 		meta: reportMeta(req.validated.query),
 		columns: premiumColumns("LOB", "lob", includeCommission),
 		rows: report.rows.map((row) => ({ ...row, lob: row.lob.name ?? "-" })),
@@ -157,7 +166,7 @@ export const exportAgentWiseReport = asyncHandler(async (req, res) => {
 	const workbook = buildAgentClientWiseWorkbook({
 		sheetName: "Agent Client Wise",
 		title: "AGENT - BRANCH - CLIENT WISE SOURCE REPORT",
-		branding: reportBranding,
+		branding: { ...reportBranding, companyInfo: report.companyInfo || reportBranding.companyInfo },
 		meta: reportMeta(req.validated.query),
 		rows: report.rows,
 		totals: report.totals,
