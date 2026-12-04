@@ -65,7 +65,10 @@ const DETAIL_POPULATE = [
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
 	"kind department branch policyDate policyNo clientName insurer businessType lob groupName bqp source premium createdBy commission commissionWorkflow";
-const LIST_POPULATE = [{ path: "branch", select: "label" }];
+const LIST_POPULATE = [
+	{ path: "branch", select: "label" },
+	{ path: "createdBy", select: "name" },
+];
 
 const hasDepartment = (actor, departmentId) =>
 	actor.departments.some((id) => id.equals(departmentId));
@@ -234,9 +237,12 @@ const toTransactionDto = (transaction, names) => {
 	return dto;
 };
 
-// A table row: department and creator stay plain ids, which is all the row's permission checks need.
-const toListItem = ({ branch, ...transaction }, names) => ({
+// A table row keeps the creator id for permission checks and adds the creator's
+// display name separately for the policy/commission list columns.
+const toListItem = ({ branch, createdBy, ...transaction }, names) => ({
 	...transaction,
+	createdBy: createdBy?._id ?? createdBy,
+	addedBy: createdBy?.name ?? "-",
 	branch: { _id: branch._id, code: branch.label },
 	insurer: masterItem(transaction, "insurer", names, transaction.department),
 	businessType: masterItem(transaction, "businessType", names, transaction.department),

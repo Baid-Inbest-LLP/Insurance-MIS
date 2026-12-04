@@ -237,6 +237,7 @@ export default function CommissionEntryPage() {
   const columns = useMemo(() => [
     { key: 'policyNo', header: 'Policy No.' },
     { key: 'clientName', header: 'Client' },
+    { key: 'addedBy', header: 'Added By', render: (row) => row.addedBy ?? '-' },
     { key: 'insurer', header: 'Insurer', render: (row) => row.insurer?.name ?? '-' },
     { key: 'policyDate', header: 'Policy Date', render: (row) => formatDate(row.policyDate) },
     { key: 'premium', header: 'Premium', align: 'right', render: (row) => formatCurrency(row.premium) },

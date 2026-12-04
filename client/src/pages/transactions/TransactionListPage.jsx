@@ -191,6 +191,12 @@ export default function TransactionListPage() {
       render: (t) => <span className="settings-user-name">{t.clientName}</span>,
     },
     {
+      key: "addedBy",
+      header: "Added By",
+      align: "center",
+      render: (t) => t.addedBy ?? "-",
+    },
+    {
       key: "insurer",
       header: "Insurer",
       align: "center",
