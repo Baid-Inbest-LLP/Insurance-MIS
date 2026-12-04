@@ -64,14 +64,14 @@ const FILTERS = [
 // The type (only when the user has more than one), the filters above and the policy date range. A report leaves
 // out the filter it is grouped by (`groupKey`).
 export default function ReportFilters({ scope, groupKey, children }) {
-  const { departments, selected, allTypes, from, to, options, filters } = scope;
+  const { departments, selected, allTypes, hideTypeFilter, from, to, options, filters } = scope;
   const offered = FILTERS.filter(
     (filter) => filter.key !== groupKey && (!filter.master || selected),
   );
 
   return (
     <div className="card p-4 mb-4 flex flex-wrap items-center gap-2">
-      {departments.length > 1 && (
+      {!hideTypeFilter && departments.length > 1 && (
         <select
           className="input-field w-full sm:w-32"
           value={selected?._id ?? ""}

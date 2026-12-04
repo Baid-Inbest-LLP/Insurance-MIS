@@ -12,6 +12,8 @@ import ControlCenterToolbar from '../control-center/ControlCenterToolbar';
 import DataTable from '../../components/common/DataTable';
 import FormModal from '../../components/common/form/FormModal';
 import FormField from '../../components/common/form/FormField';
+import { DateInput } from '@mantine/dates';
+import { dateInputProps } from '../../components/common/form/DateField';
 import Modal from '../../components/common/Modal';
 import Skeleton from '../../components/common/Skeleton';
 import RowActions from '../../components/common/RowActions';
@@ -25,6 +27,8 @@ const TABS = [
 ];
 
 const amount = (value) => (value === '' ? 0 : Number(value));
+const isoDate = (value) => (value ? String(value).slice(0, 10) : '');
+const moneyValue = (value) => Number((Number(value || 0)).toFixed(2));
 
 function WorkflowModal({ transaction, onClose }) {
   const { data: user } = useMe();
@@ -36,6 +40,7 @@ function WorkflowModal({ transaction, onClose }) {
   const [values, setValues] = useState(() => ({
     insurerApprovalReference: workflow.insurerApprovalReference ?? '',
     paymentReference: workflow.paymentReference ?? '',
+    receivedDate: isoDate(workflow.receivedDate),
     remarks: workflow.remarks ?? '',
     odCommission: transaction.commission?.odCommission ?? '',
     tpCommission: transaction.commission?.tpCommission ?? '',
@@ -51,9 +56,15 @@ function WorkflowModal({ transaction, onClose }) {
   const approvalLocked = workflow.approvalStatus !== 'pending_approval' && !canCorrect;
   const paymentLocked = workflow.paymentStatus === 'received' && !canCorrect;
   const isGi = transaction.kind === TRANSACTION_KINDS.GI;
-  const set = (name, value) => setValues((old) => ({ ...old, [name]: value }));
+  const set = (name, value) => setValues((old) => {
+    const next = { ...old, [name]: value };
+    if (isGi && (name === 'odCommission' || name === 'tpCommission')) {
+      next.totalCommission = String(moneyValue(amount(next.odCommission) + amount(next.tpCommission)));
+    }
+    return next;
+  });
   const commissionFields = isGi
-    ? ['odCommission', 'tpCommission', 'totalCommission', 'odCommissionPercent', 'tpCommissionPercent', 'totalCommissionPercent']
+    ? ['odCommission', 'tpCommission', 'odCommissionPercent', 'tpCommissionPercent']
     : ['amount', 'percent'];
   const commissionStarted = commissionFields.some((field) => values[field] !== '');
 
@@ -81,6 +92,13 @@ function WorkflowModal({ transaction, onClose }) {
         }
         data.paymentStatus = paymentStatus;
         data.paymentReference = values.paymentReference;
+        if (paymentStatus === 'received') {
+          if (!values.receivedDate) {
+            notifications.show({ message: 'Payment received date is required when marking commission as received', color: 'red' });
+            return;
+          }
+          data.receivedDate = values.receivedDate;
+        }
       }
     }
     try {
@@ -102,11 +120,11 @@ function WorkflowModal({ transaction, onClose }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField label="Commission approval">
             <select className="input-field" value={approvalStatus} disabled={approvalLocked} onChange={(event) => setApprovalStatus(event.target.value)}>
-              {COMMISSION_APPROVAL_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+              {COMMISSION_APPROVAL_STATUSES.map((status) => <option key={status.value} value={status.value} disabled={(entered || commissionStarted) && status.value === 'rejected'}>{status.label}</option>)}
             </select>
           </FormField>
           <FormField label="Insurer approval reference">
-            <input className="input-field" value={values.insurerApprovalReference} onChange={(event) => set('insurerApprovalReference', event.target.value)} />
+            <input className="input-field" value={values.insurerApprovalReference} disabled={workflow.approvalStatus !== 'pending_approval' && !canCorrect} onChange={(event) => set('insurerApprovalReference', event.target.value)} />
           </FormField>
         </div>
         {approvalStatus === 'approved' && entered && canCorrect && !editingCommission && (
@@ -116,7 +134,7 @@ function WorkflowModal({ transaction, onClose }) {
         )}
         {approvalStatus === 'approved' && (!entered || editingCommission) && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {amountFields.map(([name, label]) => <FormField key={name} label={label}><input className="input-field" type="number" min="0" step="0.01" value={values[name]} onChange={(event) => set(name, event.target.value)} /></FormField>)}
+            {amountFields.map(([name, label]) => <FormField key={name} label={label} hint={name === 'totalCommission' ? 'Calculated from OD Commission + TP Commission' : undefined}><input className="input-field" type="number" min="0" step="0.01" readOnly={name === 'totalCommission'} value={values[name]} onChange={(event) => set(name, event.target.value)} /></FormField>)}
           </div>
         )}
         {approvalStatus === 'approved' && (entered || commissionStarted) && (
@@ -126,8 +144,12 @@ function WorkflowModal({ transaction, onClose }) {
                 {COMMISSION_PAYMENT_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
               </select>
             </FormField>
-            <FormField label="Payment reference"><input className="input-field" value={values.paymentReference} onChange={(event) => set('paymentReference', event.target.value)} /></FormField>
+            <FormField label="Payment reference"><input className="input-field" value={values.paymentReference} disabled={paymentLocked} onChange={(event) => set('paymentReference', event.target.value)} /></FormField>
+            {paymentStatus === 'received' && <FormField label="Payment received date" required><DateInput {...dateInputProps} value={values.receivedDate || null} onChange={(value) => set('receivedDate', value ?? '')} disabled={paymentLocked} /></FormField>}
           </div>
+        )}
+        {approvalStatus === 'approved' && (entered || commissionStarted) && paymentStatus === 'pending_payment' && (
+          <p className="company-form-section-hint">Pending payment means the commission has been approved and entered, but the insurer has not yet credited it to the company bank account.</p>
         )}
         <FormField label="Remarks"><textarea className="input-field min-h-20" value={values.remarks} onChange={(event) => set('remarks', event.target.value)} /></FormField>
       </div>
@@ -160,6 +182,7 @@ export default function CommissionEntryPage() {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const urlSearch = searchParams.get('search') ?? '';
   const commissionStatus = searchParams.get('commissionStatus') ?? '';
+  const approvalStatus = searchParams.get('approvalStatus') ?? '';
   const [search, setSearch] = useState(urlSearch);
   const [selected, setSelected] = useState(null);
   const [addingPolicy, setAddingPolicy] = useState(false);
@@ -202,6 +225,7 @@ export default function CommissionEntryPage() {
     page,
     limit: 20,
     ...(urlSearch && { search: urlSearch }),
+    ...(approvalStatus && { approvalStatus }),
     ...(commissionStatus && { commissionStatus }),
     ...scope.params,
   }, scope.ready);
@@ -216,8 +240,15 @@ export default function CommissionEntryPage() {
     { key: 'insurer', header: 'Insurer', render: (row) => row.insurer?.name ?? '-' },
     { key: 'policyDate', header: 'Policy Date', render: (row) => formatDate(row.policyDate) },
     { key: 'premium', header: 'Premium', align: 'right', render: (row) => formatCurrency(row.premium) },
-    { key: 'approval', header: 'Approval', render: (row) => COMMISSION_APPROVAL_STATUSES.find((item) => item.value === row.commissionWorkflow.approvalStatus)?.label },
-    { key: 'entry', header: 'Entry Status', render: (row) => row.commissionWorkflow.entryStatus === 'entered' ? 'Entered' : 'Not entered' },
+    {
+      key: 'approval',
+      header: 'Approval',
+      render: (row) => {
+        const status = COMMISSION_APPROVAL_STATUSES.find((item) => item.value === row.commissionWorkflow.approvalStatus);
+        if (!status) return '-';
+        return <span className={`commission-approval-badge commission-approval-badge--${status.value}`}>{status.label}</span>;
+      },
+    },
     {
       key: 'payment',
       header: 'Commission Status',
@@ -257,6 +288,15 @@ export default function CommissionEntryPage() {
     />
     <ReportFilters scope={scope}>
       <select
+        className="input-field w-full sm:w-52"
+        value={approvalStatus}
+        onChange={(event) => updateQueueParams({ approvalStatus: event.target.value, page: '' })}
+        aria-label="Approval status"
+      >
+        <option value="">All approval statuses</option>
+        {COMMISSION_APPROVAL_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+      </select>
+      {tab === 'completed-entry' && <select
         className="input-field w-full sm:w-44"
         value={commissionStatus}
         onChange={(event) => updateQueueParams({ commissionStatus: event.target.value, page: '' })}
@@ -264,10 +304,13 @@ export default function CommissionEntryPage() {
       >
         <option value="">All commission statuses</option>
         {COMMISSION_PAYMENT_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-      </select>
+      </select>}
     </ReportFilters>
     <div className="card p-3 flex flex-wrap gap-2">
-      {TABS.map(([value, label]) => <button key={value} className={tab === value ? 'btn-primary' : 'btn-secondary'} onClick={() => updateQueueParams({ tab: value === 'pending-entry' ? '' : value, page: '' })}>{label}</button>)}
+      {TABS.map(([value, label]) => {
+        const count = value === 'pending-entry' ? data?.pagination?.tabCounts?.pending : data?.pagination?.tabCounts?.completed;
+        return <button key={value} className={tab === value ? 'btn-primary' : 'btn-secondary'} onClick={() => updateQueueParams({ tab: value === 'pending-entry' ? '' : value, commissionStatus: value === 'pending-entry' ? '' : commissionStatus, page: '' })}>{label}{typeof count === 'number' ? ` (${count})` : ''}</button>;
+      })}
     </div>
     <DataTable
       columns={columns}

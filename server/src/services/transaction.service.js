@@ -404,19 +404,32 @@ const commissionTabQuery = (tab) => {
 			$or: [
 				{ "commissionWorkflow.approvalStatus": "pending_approval" },
 				{ "commissionWorkflow.approvalStatus": "approved", "commissionWorkflow.entryStatus": "not_entered" },
+				// Rejected is not an entered commission. It stays in this work queue so
+				// the insurer decision remains visible without inflating Entry Done.
+				{ "commissionWorkflow.approvalStatus": "rejected" },
 				{ ...legacy, commission: { $exists: false } },
 			],
 		};
-	// A commission entry is finished when an amount has been recorded, whether
-	// its payment is still pending or has arrived. Rejected policies are also a
-	// completed workflow outcome and must remain visible for audit purposes.
+	// Entry Done means an amount has actually been recorded, regardless of
+	// whether its payment is still pending or has arrived.
 	return {
 		$or: [
 			{ "commissionWorkflow.entryStatus": "entered" },
-			{ "commissionWorkflow.approvalStatus": "rejected" },
 			{ ...legacy, "commission.status": { $in: ["pending", "received"] } },
 		],
 	};
+};
+
+const commissionQueuePriority = (transaction, tab) => {
+	const workflow = transaction.commissionWorkflow;
+	if (tab === "pending-entry") {
+		if (workflow.approvalStatus === "approved" && workflow.entryStatus === "not_entered") return 0;
+		if (workflow.approvalStatus === "pending_approval") return 1;
+		return 2;
+	}
+	if (workflow.paymentStatus === "pending_payment") return 0;
+	if (workflow.paymentStatus === "received") return 1;
+	return 2;
 };
 
 // A department-scoped queue for commission staff. It intentionally does not
@@ -424,56 +437,76 @@ const commissionTabQuery = (tab) => {
 // entry are separate responsibilities.
 export const listCommissionEntries = async ({ actor, filters }) => {
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
-	const { page, limit, search, from, to, kind, department, commissionStatus } = filters;
-	const query = { deletedAt: null, ...commissionTabQuery(filters.tab) };
+	const { page, limit, search, from, to, kind, department, approvalStatus, commissionStatus } = filters;
+	const baseQuery = { deletedAt: null };
+	const appendAnd = (condition) => {
+		baseQuery.$and = [...(baseQuery.$and ?? []), condition];
+	};
 	// Keep the commission queue filters identical to the policy list. Date ranges
 	// are inclusive of the selected final calendar day.
 	const endExclusive = to && new Date(to.getTime());
 	if (endExclusive) endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
 	if (isStaffRole(actor.role)) {
 		if (department) assertCanWorkIn(actor, department);
-		query.department = department ?? { $in: actor.departments };
-	} else if (department) query.department = department;
-	if (kind) query.kind = kind;
+		baseQuery.department = department ?? { $in: actor.departments };
+	} else if (department) baseQuery.department = department;
+	if (kind) baseQuery.kind = kind;
 	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
-		if (filters[field]) query[field] = filters[field];
+		if (filters[field]) baseQuery[field] = filters[field];
+	if (approvalStatus) {
+		const legacyApproval = approvalStatus === "pending_approval"
+			? { commissionWorkflow: { $exists: false }, commission: { $exists: false } }
+			: approvalStatus === "approved"
+				? { commissionWorkflow: { $exists: false }, commission: { $exists: true } }
+				: null;
+		appendAnd({
+			$or: [
+				{ "commissionWorkflow.approvalStatus": approvalStatus },
+				...(legacyApproval ? [legacyApproval] : []),
+			],
+		});
+	}
 	// Workflow status is the source of truth. The legacy condition keeps existing
 	// records filterable until all historical policies have been migrated.
 	if (commissionStatus) {
 		const legacyStatus = commissionStatus === "received" ? "received" : "pending";
-		query.$and = [
-			...(query.$and ?? []),
-			{
-				$or: [
-					{ "commissionWorkflow.paymentStatus": commissionStatus },
-					{ commissionWorkflow: { $exists: false }, "commission.status": legacyStatus },
-				],
-			},
-		];
+		appendAnd({
+			$or: [
+				{ "commissionWorkflow.paymentStatus": commissionStatus },
+				{ commissionWorkflow: { $exists: false }, "commission.status": legacyStatus },
+			],
+		});
 	}
 	if (filters.productType) {
-		query.productType = {
+		baseQuery.productType = {
 			$regex: `^\\s*${escapeRegex(filters.productType)}\\s*$`,
 			$options: "i",
 		};
 	}
 	if (from || endExclusive)
-		query.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
+		baseQuery.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
 	if (search) {
 		const pattern = escapeRegex(search);
-		query.$and = [
-			...(query.$and ?? []),
-			{
-				$or: [
-					{ policyNo: { $regex: pattern, $options: "i" } },
-					{ clientName: { $regex: pattern, $options: "i" } },
-				],
-			},
-		];
+		appendAnd({
+			$or: [
+				{ policyNo: { $regex: pattern, $options: "i" } },
+				{ clientName: { $regex: pattern, $options: "i" } },
+			],
+		});
 	}
-
-	const [total, transactions] = await Promise.all([
+	const queueQuery = (queueTab) => ({
+		...baseQuery,
+		$and: [...(baseQuery.$and ?? []), commissionTabQuery(queueTab)],
+	});
+	const query = queueQuery(filters.tab);
+	const [total, pendingCount, completedCount, transactions] = await Promise.all([
 		Transaction.countDocuments(query),
+		Transaction.countDocuments(queueQuery("pending-entry")),
+		Transaction.countDocuments(queueQuery("completed-entry")),
+		// Keep this on the normal Mongoose query path. Apart from being simpler to
+		// populate, it works consistently with older MongoDB deployments used by
+		// some installations. The workflow statuses remain filterable through the
+		// query above; the table itself stays in the familiar newest-policy order.
 		Transaction.find(query)
 			.select(LIST_FIELDS)
 			.sort({ policyDate: -1, _id: -1 })
@@ -481,9 +514,19 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 			.limit(limit)
 			.lean(),
 	]);
+	const items = await hydrate(transactions, { populate: LIST_POPULATE, toDto: toListItem });
+	// The database keeps pagination in policy-date order. Reorder the current
+	// page by workflow urgency without relying on aggregation-only operators.
+	items.sort((left, right) => commissionQueuePriority(left, filters.tab) - commissionQueuePriority(right, filters.tab));
 	return {
-		items: await hydrate(transactions, { populate: LIST_POPULATE, toDto: toListItem }),
-		pagination: { page, pages: Math.ceil(total / limit) || 1, total, limit },
+		items,
+		pagination: {
+			page,
+			pages: Math.ceil(total / limit) || 1,
+			total,
+			limit,
+			tabCounts: { pending: pendingCount, completed: completedCount },
+		},
 	};
 };
 
@@ -519,11 +562,19 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 	const approvalChanged = approvalStatus !== current.approvalStatus;
 	const paymentChanged = data.paymentStatus && data.paymentStatus !== current.paymentStatus;
 	const changingEnteredAmount = Boolean(data.commission) && current.entryStatus === "entered";
+	const approvalReferenceChanged = data.insurerApprovalReference !== undefined &&
+		data.insurerApprovalReference !== (current.insurerApprovalReference ?? "");
+	const paymentReferenceChanged = data.paymentReference !== undefined &&
+		data.paymentReference !== (current.paymentReference ?? "");
+	const receivedDateChanged = data.receivedDate !== undefined &&
+		new Date(data.receivedDate).getTime() !== new Date(current.receivedDate ?? 0).getTime();
 	const reopensDecision =
 		(current.approvalStatus !== "pending_approval" && approvalStatus === "pending_approval") ||
 		(current.approvalStatus === "rejected" && approvalStatus !== "rejected");
 	const reversesPayment = current.paymentStatus === "received" && data.paymentStatus === "pending_payment";
-	const correction = changingEnteredAmount || reopensDecision || reversesPayment;
+	const correction = changingEnteredAmount || reopensDecision || reversesPayment ||
+		(current.approvalStatus !== "pending_approval" && approvalReferenceChanged) ||
+		(current.paymentStatus === "received" && (paymentReferenceChanged || receivedDateChanged));
 
 	if (correction && !isWorkflowCorrector(actor))
 		throw ApiError.forbidden("Only an HOD or administrator can correct an entered commission or received payment");
@@ -535,6 +586,15 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 		throw ApiError.badRequest("A rejected commission cannot have a commission amount");
 	if (data.commission && approvalStatus !== "approved")
 		throw ApiError.badRequest("Approve the commission before entering an amount");
+	if (data.commission) {
+		const enteredAmount = transaction.kind === TRANSACTION_KINDS.GI
+			? data.commission.totalCommission
+			: data.commission.amount;
+		if (enteredAmount <= 0 && !data.remarks)
+			throw ApiError.badRequest("Enter a commission amount greater than zero, or add remarks explaining the nil commission");
+	}
+	if (data.receivedDate && data.paymentStatus !== "received")
+		throw ApiError.badRequest("Payment received date can only be set when commission status is Received");
 
 	const now = new Date();
 	const next = {
@@ -563,7 +623,11 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 		if (next.entryStatus !== "entered")
 			throw ApiError.badRequest("Enter the commission amount before updating payment status");
 		next.paymentStatus = data.paymentStatus;
-		if (data.paymentStatus === "received") next.receivedDate = current.receivedDate ?? now;
+		if (data.paymentStatus === "received") {
+			if (current.paymentStatus !== "received" && !data.receivedDate)
+				throw ApiError.badRequest("Payment received date is required when marking commission as Received");
+			next.receivedDate = data.receivedDate ?? current.receivedDate;
+		}
 		if (data.paymentStatus === "pending_payment") next.receivedDate = null;
 	}
 	if (

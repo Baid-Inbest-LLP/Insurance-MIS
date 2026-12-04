@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useMe } from '../../hooks/useAuth';
 import { useTransactionOptions } from '../../hooks/useTransactions';
 import { getFinancialYearRange } from '../../utils/financialYear';
+import { ROLES } from '../../constants/roles';
 
 const NO_FILTERS = { branch: '', lob: '', insurer: '', businessType: '', groupName: '', bqp: '', agent: '', source: '', productType: '' };
 
@@ -51,8 +52,13 @@ export default function useReportScope({ allTypes = false, onChange } = {}) {
   } = useTransactionOptions(onlyDepartment, Boolean(user));
 
   const departments = base?.departments ?? [];
+  // "All types" can combine data from multiple departments. It is useful for
+  // HOD/Admin reporting, but employees must always work within one assigned
+  // department so the filter cannot broaden their scope.
+  const employeeRole = [ROLES.EMP_PREMIUM, ROLES.EMP_COMMISSION].includes(user?.role);
+  const allowAllTypes = allTypes && !employeeRole;
   const selected =
-    departments.find((item) => item._id === department) ?? (allTypes && departments.length > 1 ? undefined : departments[0]);
+    departments.find((item) => item._id === department) ?? (allowAllTypes && departments.length > 1 ? undefined : departments[0]);
   const {
     data: lookups,
     isLoading: isDepartmentLookupLoading,
@@ -69,7 +75,8 @@ export default function useReportScope({ allTypes = false, onChange } = {}) {
 
   return {
     user,
-    allTypes,
+    allTypes: allowAllTypes,
+    hideTypeFilter: employeeRole,
     ready: Boolean(base) && departmentOptionsReady,
     loading: isBaseLoading,
     isError: isLookupError || (Boolean(selected) && isDepartmentLookupError),

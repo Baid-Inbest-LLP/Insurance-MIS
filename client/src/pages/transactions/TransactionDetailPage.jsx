@@ -3,7 +3,6 @@ import { ROUTES } from "../../constants";
 import {
   COMMISSION_APPROVAL_STATUSES,
   COMMISSION_PAYMENT_STATUSES,
-  COMMISSION_STATUSES,
   FREQUENCIES,
   TRANSACTION_KINDS,
 } from "../../constants/transactions";
@@ -91,7 +90,6 @@ export default function TransactionDetailPage() {
   }
 
   const t = transaction;
-  const commissionStatus = COMMISSION_STATUSES.find((item) => item.value === t.commission?.status) ?? {};
   const approvalStatus = COMMISSION_APPROVAL_STATUSES.find((item) => item.value === t.commissionWorkflow?.approvalStatus);
   const paymentStatus = COMMISSION_PAYMENT_STATUSES.find((item) => item.value === t.commissionWorkflow?.paymentStatus);
   const commissionHistory = t.commissionWorkflowHistory ?? [];
@@ -252,11 +250,13 @@ export default function TransactionDetailPage() {
                   </Detail>
                 </>
               )}
-              <Detail label="Commission Approval">{approvalStatus?.label ?? "Pending insurer approval"}</Detail>
+              {/*
+                <Detail label="Commission Approval">{approvalStatus?.label ?? "Pending insurer approval"}</Detail>
               <Detail label="Commission Entry">{t.commissionWorkflow?.entryStatus === "entered" ? "Entered" : "Not entered"}</Detail>
               <Detail label="Commission Payment Status">
                 <span className={commissionStatus.className}>{paymentStatus?.label ?? commissionStatus.label ?? "—"}</span>
               </Detail>
+              */}
             </>
           ) : (
             <Detail label="Commission">No commission added yet</Detail>

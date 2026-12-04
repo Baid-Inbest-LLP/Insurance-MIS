@@ -10,7 +10,7 @@ import {
   useTransactions,
 } from "../../hooks/useTransactions";
 import { ROUTES } from "../../constants";
-import { isHod, isStaffRole } from "../../constants/roles";
+import { isHod, isStaffRole, ROLES } from "../../constants/roles";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { formatCurrency, formatDate } from "../../utils/format";
 import ControlCenterToolbar from "../control-center/ControlCenterToolbar";
@@ -150,6 +150,10 @@ export default function TransactionListPage() {
   const canDelete = (transaction) =>
     !staff ||
     (isHod(user.role) && departmentIds.includes(transaction.department));
+  // Department type is useful to administrators working across GI and LI. HODs
+  // and employees are already scoped to their own assigned department(s), so it
+  // is redundant noise in their policy table.
+  const showTypeColumn = [ROLES.ADMIN, ROLES.SUPERADMIN].includes(user?.role);
 
   const closeForm = useCallback(() => setEditing(null), []);
 
@@ -173,12 +177,12 @@ export default function TransactionListPage() {
       align: "center",
       render: (t) => formatDate(t.policyDate),
     },
-    {
+    ...(showTypeColumn ? [{
       key: "kind",
       header: "Type",
       align: "center",
       render: (t) => <KindBadge kind={t.kind} />,
-    },
+    }] : []),
     { key: "policyNo", header: "Policy No.", align: "center" },
     {
       key: "clientName",

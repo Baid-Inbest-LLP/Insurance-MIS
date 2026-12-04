@@ -758,15 +758,55 @@
   }
 
   .commission-payment-badge {
-    @apply inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold;
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 9999px;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1rem;
   }
 
   .commission-payment-badge--pending_payment {
-    @apply bg-amber-100 text-amber-800;
+    background-color: #fef3c7 !important;
+    color: #92400e !important;
+    border: 1px solid #fcd34d;
   }
 
   .commission-payment-badge--received {
-    @apply bg-emerald-100 text-emerald-800;
+    background-color: #d1fae5 !important;
+    color: #065f46 !important;
+    border: 1px solid #6ee7b7;
+  }
+
+  .commission-approval-badge {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 9999px;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1rem;
+  }
+
+  .commission-approval-badge--pending_approval {
+    background-color: #fef3c7 !important;
+    color: #92400e !important;
+    border: 1px solid #fcd34d;
+  }
+
+  .commission-approval-badge--approved {
+    background-color: #d1fae5 !important;
+    color: #065f46 !important;
+    border: 1px solid #6ee7b7;
+  }
+
+  .commission-approval-badge--rejected {
+    background-color: #fee2e2 !important;
+    color: #991b1b !important;
+    border: 1px solid #fca5a5;
   }
 
   .company-form-checkbox-label {
@@ -1776,6 +1816,21 @@
   color: #6ee7b7 !important;
 }
 
+[data-theme='dark'] #root .commission-approval-badge--pending_approval {
+  background-color: rgba(146, 64, 14, 0.38) !important;
+  color: #fbbf24 !important;
+}
+
+[data-theme='dark'] #root .commission-approval-badge--approved {
+  background-color: rgba(6, 78, 59, 0.42) !important;
+  color: #6ee7b7 !important;
+}
+
+[data-theme='dark'] #root .commission-approval-badge--rejected {
+  background-color: rgba(127, 29, 29, 0.42) !important;
+  color: #fca5a5 !important;
+}
+
 [data-theme='dark'] #root .control-center-toolbar-subtitle {
   color: #909296 !important;
 }
@@ -2058,4 +2113,40 @@
 
 [data-theme='dark'] #root .draft-meta {
   color: #909296 !important;
+}
+
+/* Commission workflow badges intentionally live outside a Tailwind layer.
+ * Layered component rules are pruned by the production build because the
+ * status suffix is composed at runtime. These explicit selectors keep light
+ * theme badges present in both development and generated CSS. */
+#root .commission-payment-badge,
+#root .commission-approval-badge {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+
+#root .commission-payment-badge--pending_payment,
+#root .commission-approval-badge--pending_approval {
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #fcd34d;
+}
+
+#root .commission-payment-badge--received,
+#root .commission-approval-badge--approved {
+  background-color: #d1fae5 !important;
+  color: #065f46 !important;
+  border: 1px solid #6ee7b7;
+}
+
+#root .commission-approval-badge--rejected {
+  background-color: #fee2e2 !important;
+  color: #991b1b !important;
+  border: 1px solid #fca5a5;
 }

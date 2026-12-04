@@ -61,15 +61,26 @@ const commissionStatus = z.enum(COMMISSION_STATUSES, {
   message: `Commission status must be one of: ${COMMISSION_STATUSES.join(', ')}`,
 });
 
-const giCommission = z.object({
-  odCommission: amount('OD commission'),
-  tpCommission: amount('TP commission'),
-  totalCommission: amount('Total commission'),
-  odCommissionPercent: percentage('OD commission %'),
-  tpCommissionPercent: percentage('TP commission %'),
-  totalCommissionPercent: percentage('Total commission %'),
-  status: commissionStatus,
-});
+const giCommission = z
+  .object({
+    odCommission: amount('OD commission'),
+    tpCommission: amount('TP commission'),
+    totalCommission: amount('Total commission'),
+    odCommissionPercent: percentage('OD commission %'),
+    tpCommissionPercent: percentage('TP commission %'),
+    totalCommissionPercent: percentage('Total commission %'),
+    status: commissionStatus,
+  })
+  .superRefine((commission, ctx) => {
+    const expectedTotal = Number((commission.odCommission + commission.tpCommission).toFixed(2));
+    if (commission.totalCommission !== expectedTotal) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['totalCommission'],
+        message: 'Total commission must equal OD commission + TP commission',
+      });
+    }
+  });
 
 const liCommission = z.object({
   amount: amount('Commission'),
@@ -217,6 +228,7 @@ export const transactionParamsSchema = z.object({ id: objectId('policy') }).stri
 
 export const commissionEntryQuerySchema = z.object({
   tab: z.enum(['pending-entry', 'completed-entry']).default('pending-entry'),
+  approvalStatus: z.enum(COMMISSION_APPROVAL_STATUSES).optional(),
   commissionStatus: z.enum(COMMISSION_PAYMENT_STATUSES).optional(),
   kind: z.enum(Object.values(TRANSACTION_KINDS)).optional(),
   department: objectId('department').optional(),
@@ -244,6 +256,7 @@ export const commissionWorkflowBodySchema = z.object({
   insurerApprovalReference: workflowText('Insurer approval reference', 100),
   paymentStatus: z.enum(COMMISSION_PAYMENT_STATUSES).optional(),
   paymentReference: workflowText('Payment reference', 100),
+  receivedDate: optionalDate('Payment received date'),
   remarks: workflowText('Remarks', 500),
   commission: z.union([giCommission, liCommission]).optional(),
 }).strict();
