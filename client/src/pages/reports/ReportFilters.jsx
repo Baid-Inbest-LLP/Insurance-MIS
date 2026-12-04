@@ -63,7 +63,7 @@ const FILTERS = [
 
 // The type (only when the user has more than one), the filters above and the policy date range. A report leaves
 // out the filter it is grouped by (`groupKey`).
-export default function ReportFilters({ scope, groupKey }) {
+export default function ReportFilters({ scope, groupKey, children }) {
   const { departments, selected, allTypes, from, to, options, filters } = scope;
   const offered = FILTERS.filter(
     (filter) => filter.key !== groupKey && (!filter.master || selected),
@@ -113,6 +113,7 @@ export default function ReportFilters({ scope, groupKey }) {
           </select>
         ),
       )}
+      {children}
       <DateInput
         {...dateInputProps}
         className="w-full sm:w-40"

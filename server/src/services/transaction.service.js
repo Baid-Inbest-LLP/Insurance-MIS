@@ -424,7 +424,7 @@ const commissionTabQuery = (tab) => {
 // entry are separate responsibilities.
 export const listCommissionEntries = async ({ actor, filters }) => {
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
-	const { page, limit, search, from, to, kind, department } = filters;
+	const { page, limit, search, from, to, kind, department, commissionStatus } = filters;
 	const query = { deletedAt: null, ...commissionTabQuery(filters.tab) };
 	// Keep the commission queue filters identical to the policy list. Date ranges
 	// are inclusive of the selected final calendar day.
@@ -437,6 +437,20 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 	if (kind) query.kind = kind;
 	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
 		if (filters[field]) query[field] = filters[field];
+	// Workflow status is the source of truth. The legacy condition keeps existing
+	// records filterable until all historical policies have been migrated.
+	if (commissionStatus) {
+		const legacyStatus = commissionStatus === "received" ? "received" : "pending";
+		query.$and = [
+			...(query.$and ?? []),
+			{
+				$or: [
+					{ "commissionWorkflow.paymentStatus": commissionStatus },
+					{ commissionWorkflow: { $exists: false }, "commission.status": legacyStatus },
+				],
+			},
+		];
+	}
 	if (filters.productType) {
 		query.productType = {
 			$regex: `^\\s*${escapeRegex(filters.productType)}\\s*$`,

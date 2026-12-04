@@ -757,6 +757,18 @@
     @apply font-semibold text-amber-600;
   }
 
+  .commission-payment-badge {
+    @apply inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+
+  .commission-payment-badge--pending_payment {
+    @apply bg-amber-100 text-amber-800;
+  }
+
+  .commission-payment-badge--received {
+    @apply bg-emerald-100 text-emerald-800;
+  }
+
   .company-form-checkbox-label {
     @apply text-sm text-gray-700;
   }
@@ -1752,6 +1764,16 @@
 
 [data-theme='dark'] #root .commission-status-pending {
   color: #fbbf24 !important;
+}
+
+[data-theme='dark'] #root .commission-payment-badge--pending_payment {
+  background-color: rgba(146, 64, 14, 0.38) !important;
+  color: #fbbf24 !important;
+}
+
+[data-theme='dark'] #root .commission-payment-badge--received {
+  background-color: rgba(6, 78, 59, 0.42) !important;
+  color: #6ee7b7 !important;
 }
 
 [data-theme='dark'] #root .control-center-toolbar-subtitle {

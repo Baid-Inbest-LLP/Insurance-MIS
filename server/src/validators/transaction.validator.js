@@ -217,6 +217,7 @@ export const transactionParamsSchema = z.object({ id: objectId('policy') }).stri
 
 export const commissionEntryQuerySchema = z.object({
   tab: z.enum(['pending-entry', 'completed-entry']).default('pending-entry'),
+  commissionStatus: z.enum(COMMISSION_PAYMENT_STATUSES).optional(),
   kind: z.enum(Object.values(TRANSACTION_KINDS)).optional(),
   department: objectId('department').optional(),
   branch: objectId('branch').optional(),

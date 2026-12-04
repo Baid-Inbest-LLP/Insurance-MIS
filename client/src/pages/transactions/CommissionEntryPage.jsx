@@ -121,7 +121,7 @@ function WorkflowModal({ transaction, onClose }) {
         )}
         {approvalStatus === 'approved' && (entered || commissionStarted) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Commission payment">
+            <FormField label="Commission Status">
               <select className="input-field" value={paymentStatus} disabled={paymentLocked} onChange={(event) => setPaymentStatus(event.target.value)}>
                 {COMMISSION_PAYMENT_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
               </select>
@@ -159,6 +159,7 @@ export default function CommissionEntryPage() {
   const requestedPage = Number(searchParams.get('page'));
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const urlSearch = searchParams.get('search') ?? '';
+  const commissionStatus = searchParams.get('commissionStatus') ?? '';
   const [search, setSearch] = useState(urlSearch);
   const [selected, setSelected] = useState(null);
   const [addingPolicy, setAddingPolicy] = useState(false);
@@ -201,6 +202,7 @@ export default function CommissionEntryPage() {
     page,
     limit: 20,
     ...(urlSearch && { search: urlSearch }),
+    ...(commissionStatus && { commissionStatus }),
     ...scope.params,
   }, scope.ready);
   const rows = data?.transactions ?? [];
@@ -216,7 +218,15 @@ export default function CommissionEntryPage() {
     { key: 'premium', header: 'Premium', align: 'right', render: (row) => formatCurrency(row.premium) },
     { key: 'approval', header: 'Approval', render: (row) => COMMISSION_APPROVAL_STATUSES.find((item) => item.value === row.commissionWorkflow.approvalStatus)?.label },
     { key: 'entry', header: 'Entry Status', render: (row) => row.commissionWorkflow.entryStatus === 'entered' ? 'Entered' : 'Not entered' },
-    { key: 'payment', header: 'Commission Status', render: (row) => COMMISSION_PAYMENT_STATUSES.find((item) => item.value === row.commissionWorkflow.paymentStatus)?.label ?? '-' },
+    {
+      key: 'payment',
+      header: 'Commission Status',
+      render: (row) => {
+        const status = COMMISSION_PAYMENT_STATUSES.find((item) => item.value === row.commissionWorkflow.paymentStatus);
+        if (!status || row.commissionWorkflow.entryStatus !== 'entered') return '-';
+        return <span className={`commission-payment-badge commission-payment-badge--${status.value}`}>{status.label}</span>;
+      },
+    },
     {
       key: 'actions', header: 'Actions', align: 'center', render: (row) => {
         const staff = isStaffRole(user?.role);
@@ -245,7 +255,17 @@ export default function CommissionEntryPage() {
       actionLabel="Add Policy"
       onAction={() => setAddingPolicy(true)}
     />
-    <ReportFilters scope={scope} />
+    <ReportFilters scope={scope}>
+      <select
+        className="input-field w-full sm:w-44"
+        value={commissionStatus}
+        onChange={(event) => updateQueueParams({ commissionStatus: event.target.value, page: '' })}
+        aria-label="Commission Status"
+      >
+        <option value="">All commission statuses</option>
+        {COMMISSION_PAYMENT_STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+      </select>
+    </ReportFilters>
     <div className="card p-3 flex flex-wrap gap-2">
       {TABS.map(([value, label]) => <button key={value} className={tab === value ? 'btn-primary' : 'btn-secondary'} onClick={() => updateQueueParams({ tab: value === 'pending-entry' ? '' : value, page: '' })}>{label}</button>)}
     </div>
