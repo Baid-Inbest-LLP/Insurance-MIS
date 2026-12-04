@@ -61,6 +61,15 @@ export const updateTransaction = asyncHandler(async (req, res) => {
 	ApiResponse.success(res, null, "Policy updated");
 });
 
+export const correctPolicyAndCommission = asyncHandler(async (req, res) => {
+	await transactionService.correctPolicyAndCommission({
+		id: req.validated.params.id,
+		actor: req.user,
+		data: req.body,
+	});
+	ApiResponse.success(res, null, "Policy and commission corrected");
+});
+
 // Soft-deletes a transaction.
 export const deleteTransaction = asyncHandler(async (req, res) => {
 	const { id } = req.validated.params;

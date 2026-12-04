@@ -107,6 +107,18 @@ export const useUpdateTransaction = () => {
   });
 };
 
+export const useCorrectPolicyAndCommission = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, data }) => transactionsApi.correctPolicyAndCommission(id, data),
+    onSuccess: (_result, { id }) =>
+      Promise.all([
+        invalidateTransactions(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.transaction(id) }),
+      ]),
+  });
+};
+
 export const useDeleteTransaction = () => {
   const queryClient = useQueryClient();
   return useMutation({

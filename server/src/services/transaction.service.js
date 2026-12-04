@@ -27,6 +27,33 @@ const OPTIONAL_FIELDS = {
 	[TRANSACTION_KINDS.LI]: [...SHARED_OPTIONAL_FIELDS, "nextDueDate"],
 };
 
+// These fields establish the financial basis on which commission is approved.
+// They may only be changed through the audited correction workflow after entry.
+const FINANCIAL_POLICY_FIELDS = {
+	[TRANSACTION_KINDS.GI]: [
+		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob",
+		"productType", "agent", "source", "netPremium", "gst", "premium",
+		"policyPeriodFrom", "policyPeriodTo", "odPremium", "thirdPartyCover", "agentStampDuty",
+	],
+	[TRANSACTION_KINDS.LI]: [
+		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob",
+		"productType", "agent", "source", "netPremium", "gst", "premium",
+		"commencementDate", "paymentTermYears", "policyTermYears", "frequency", "actualPaymentDate",
+		"premiumPerMonth", "sumAssured",
+	],
+};
+
+const valuesEqual = (left, right) => {
+	if (left === undefined || left === null || left === "") return right === undefined || right === null || right === "";
+	if (right === undefined || right === null || right === "") return false;
+	if (left instanceof Date || right instanceof Date)
+		return new Date(left).getTime() === new Date(right).getTime();
+	return String(left) === String(right);
+};
+
+const changedFields = (transaction, data, fields) =>
+	fields.filter((field) => !valuesEqual(transaction[field], data[field]));
+
 const DETAIL_POPULATE = [
 	{ path: "department", select: "name" },
 	{ path: "branch", select: "label" },
@@ -336,6 +363,13 @@ export const updateTransaction = async ({ id, actor, data }) => {
 		throw ApiError.badRequest("Policy type cannot be changed");
 	if (!transaction.department.equals(department))
 		throw ApiError.badRequest("Department cannot be changed");
+	if (legacyWorkflow(transaction).entryStatus === "entered") {
+		const changed = changedFields(transaction, data, FINANCIAL_POLICY_FIELDS[kind]);
+		if (changed.length)
+			throw ApiError.conflict(
+				"Commission has already been entered. Use Correct Policy & Commission to change premium-impacting policy details.",
+			);
+	}
 
 	await assertReferences(data, transaction);
 
@@ -568,4 +602,66 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 	);
 	if (updated.modifiedCount !== 1)
 		throw ApiError.conflict("This commission entry was updated by another user. Reload it before saving.");
+};
+
+const commissionAmountsEqual = (left, right) => {
+	const withoutStatus = (commission) =>
+		Object.fromEntries(Object.entries(commission?.toObject?.() ?? commission ?? {}).filter(([key]) => key !== "status"));
+	return JSON.stringify(withoutStatus(left)) === JSON.stringify(withoutStatus(right));
+};
+
+// A financial correction is a single audited operation: the revised policy and
+// its revised commission always save together. Receipt is reset only when a
+// received commission amount itself changes.
+export const correctPolicyAndCommission = async ({ id, actor, data }) => {
+	const transaction = await findLiveTransaction(id);
+	if (!canModify(actor, transaction) || !isWorkflowCorrector(actor))
+		throw ApiError.forbidden("Only an HOD or administrator can correct policy and commission values");
+	const current = legacyWorkflow(transaction);
+	if (current.entryStatus !== "entered" || !transaction.commission)
+		throw ApiError.badRequest("A financial correction is available only after commission has been entered");
+	if (data.expectedVersion !== (current.version ?? 0))
+		throw ApiError.conflict("This commission workflow was updated by another user. Reload it before correcting.");
+	if (data.kind !== transaction.kind || !transaction.department.equals(data.department))
+		throw ApiError.badRequest("Policy type and department cannot be changed");
+
+	await assertReferences(data, transaction);
+	const beforeCommission = transaction.commission?.toObject?.() ?? transaction.commission;
+	const { kind, department, correctionReason, expectedVersion, commission, ...fields } = data;
+	const commissionChanged = !commissionAmountsEqual(beforeCommission, commission);
+	const now = new Date();
+	const next = {
+		...current,
+		version: (current.version ?? 0) + 1,
+		remarks: correctionReason,
+		...(commissionChanged && current.paymentStatus === "received" && {
+			paymentStatus: "pending_payment",
+			receivedDate: null,
+			paymentReference: undefined,
+		}),
+	};
+	const nextCommission = {
+		...commission,
+		status: next.paymentStatus === "received" ? "received" : "pending",
+	};
+	for (const field of OPTIONAL_FIELDS[kind]) if (fields[field] === undefined) transaction.set(field, undefined);
+	transaction.set({
+		...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
+		commission: nextCommission,
+		commissionWorkflow: next,
+		updatedBy: actor._id,
+	});
+	transaction.commissionWorkflowHistory.push({
+		action: "correction",
+		changedBy: actor._id,
+		changedAt: now,
+		reason: correctionReason,
+		before: workflowSnapshot(current, beforeCommission),
+		after: workflowSnapshot(next, nextCommission),
+	});
+	try {
+		await transaction.save();
+	} catch (error) {
+		rethrowDuplicate(error);
+	}
 };

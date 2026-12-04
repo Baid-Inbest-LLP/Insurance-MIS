@@ -11,6 +11,7 @@ import {
   useTransactionOptions,
   useUpdateDraft,
   useUpdateTransaction,
+  useCorrectPolicyAndCommission,
 } from "../../hooks/useTransactions";
 import {
   AGENT_SOURCE,
@@ -21,6 +22,7 @@ import {
   TRANSACTION_KINDS,
 } from "../../constants/transactions";
 import { AGENT_CREATE_ROLES } from "../../constants/roles";
+import { ROLES } from "../../constants/roles";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { ageOn, displayDate, maturityDate } from "../../lib/policyDates";
 import {
@@ -174,6 +176,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   const { data: user } = useMe();
   const createTransaction = useCreateTransaction();
   const updateTransaction = useUpdateTransaction();
+  const correctPolicyAndCommission = useCorrectPolicyAndCommission();
   const extractPolicy = useExtractPolicy();
   const createAgent = useCreateAgent();
   const createDraft = useCreateDraft();
@@ -229,6 +232,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
 
   // Closing a new or resumed form that has typed input asks to save it; calculated totals are ignored.
   const [askClose, setAskClose] = useState(false);
+  const [correctionMode, setCorrectionMode] = useState(false);
   const typed = (formValues) => {
     const data = draftDataFromValues(formValues);
     delete data.premium;
@@ -253,7 +257,11 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   // Commission is typed in by hand; only people who can manage it see these fields.
   // Policy data and commission are deliberately separate. A policy first enters
   // the approval queue; commission is added only from Commission Entry.
-  const showCommission = false;
+  const workflowEntered = Boolean(
+    transaction?.commission || transaction?.commissionWorkflow?.entryStatus === "entered",
+  );
+  const canCorrectFinancials = [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD].includes(user?.role);
+  const showCommission = correctionMode;
 
   const onlyDepartmentId =
     !isEdit && departments.length === 1 ? departments[0]._id : "";
@@ -374,17 +382,26 @@ export default function TransactionForm({ transaction, draft, onClose }) {
       }
     }
     try {
-      if (isEdit)
-        await updateTransaction.mutateAsync({
-          id: transaction._id,
-          data: payload,
-        });
+      if (isEdit) {
+        if (correctionMode) {
+          await correctPolicyAndCommission.mutateAsync({
+            id: transaction._id,
+            data: {
+              ...payload,
+              correctionReason: data.correctionReason,
+              expectedVersion: transaction.commissionWorkflow?.version ?? 0,
+            },
+          });
+        } else {
+          await updateTransaction.mutateAsync({ id: transaction._id, data: payload });
+        }
+      }
       else {
         await createTransaction.mutateAsync(payload);
         if (draft) deleteDraft.mutate(draft._id); // the draft is now a real transaction
       }
       notifications.show({
-        message: isEdit ? "Policy updated" : "Policy added",
+        message: correctionMode ? "Policy and commission corrected" : isEdit ? "Policy updated" : "Policy added",
         color: "green",
       });
       onClose();
@@ -415,7 +432,13 @@ export default function TransactionForm({ transaction, draft, onClose }) {
         busy={extractPolicy.isPending}
         busyLabel="Reading policy. This can take up to a minute..."
         footerStart={
-          isEdit ? undefined : (
+          isEdit ? (
+            workflowEntered && canCorrectFinancials && !correctionMode ? (
+              <button type="button" className="btn-secondary" onClick={() => setCorrectionMode(true)}>
+                Correct Policy & Commission
+              </button>
+            ) : undefined
+          ) : (
             <button
               type="button"
               className="btn-secondary"
@@ -426,8 +449,18 @@ export default function TransactionForm({ transaction, draft, onClose }) {
             </button>
           )
         }
-        submitLabel={isEdit ? "Save changes" : "Add Policy"}
+        submitLabel={correctionMode ? "Save correction" : isEdit ? "Save changes" : "Add Policy"}
       >
+        {workflowEntered && !correctionMode && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Commission has been entered for this policy. You may still correct descriptive details, but premium-impacting values are protected. {canCorrectFinancials ? "Use Correct Policy & Commission for an audited financial correction." : "Ask an HOD or administrator to make a financial correction."}
+          </div>
+        )}
+        {correctionMode && (
+          <div className="rounded-md border border-blue-300 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+            Financial correction mode: policy and commission values will be saved together with your reason and a versioned audit entry. A received payment will return to Pending payment if the commission amount changes.
+          </div>
+        )}
         <FormSection
           title="Policy"
           action={
@@ -812,6 +845,14 @@ export default function TransactionForm({ transaction, draft, onClose }) {
 
         {showCommission && (
           <FormSection title="Commission">
+            <FormField label="Correction reason" required error={errors.correctionReason}>
+              <textarea
+                rows={2}
+                className="input-field"
+                placeholder="Explain why the policy and commission are being corrected"
+                {...register("correctionReason", { required: "Correction reason is required" })}
+              />
+            </FormField>
             <FormGrid columns={3}>
               {isGi ? (
                 <>

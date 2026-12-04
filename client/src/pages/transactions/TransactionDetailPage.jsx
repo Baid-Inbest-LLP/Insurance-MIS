@@ -197,7 +197,28 @@ export default function TransactionDetailPage() {
       </Section>
 
       {canViewCommission(user) && (
-        <Section title="Commission">
+        <Section title="Commission Workflow">
+          <Detail label="Insurer Approval">
+            {approvalStatus?.label ?? "Pending insurer approval"}
+          </Detail>
+          <Detail label="Insurer Approval Reference">
+            {t.commissionWorkflow?.insurerApprovalReference}
+          </Detail>
+          <Detail label="Entry Status">
+            {t.commissionWorkflow?.entryStatus === "entered" ? "Entered" : "Not entered"}
+          </Detail>
+          <Detail label="Payment Status">
+            {t.commissionWorkflow?.entryStatus === "entered"
+              ? paymentStatus?.label ?? commissionStatus.label ?? "Pending payment"
+              : "Not applicable"}
+          </Detail>
+          {t.commissionWorkflow?.entryStatus === "entered" && (
+            <>
+              <Detail label="Payment Reference">{t.commissionWorkflow?.paymentReference}</Detail>
+              <Detail label="Payment Received Date">{date(t.commissionWorkflow?.receivedDate)}</Detail>
+            </>
+          )}
+          <Detail label="Workflow Remarks">{t.commissionWorkflow?.remarks}</Detail>
           {t.commission ? (
             <>
               {isGi ? (

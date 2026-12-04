@@ -147,12 +147,7 @@ const liSchema = z.object({
   commission: liCommission.optional(),
 });
 
-// Used to create a transaction and to update one (a full replacement of its fields).
-export const transactionBodySchema = z
-  .discriminatedUnion('kind', [giSchema, liSchema], {
-    errorMap: () => ({ message: `Kind must be one of: ${Object.values(TRANSACTION_KINDS).join(', ')}` }),
-  })
-  .superRefine((transaction, ctx) => {
+const validateTransaction = (transaction, ctx) => {
     const addIssue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
 
     if (transaction.kind === TRANSACTION_KINDS.GI) {
@@ -176,7 +171,34 @@ export const transactionBodySchema = z
     if (transaction.source === AGENT_SOURCE && !transaction.agent) {
       addIssue('agent', `Agent is required when the source is ${AGENT_SOURCE}`);
     }
+  };
+
+// Used to create a transaction and to update one (a full replacement of its fields).
+export const transactionBodySchema = z
+  .discriminatedUnion('kind', [giSchema, liSchema], {
+    errorMap: () => ({ message: `Kind must be one of: ${Object.values(TRANSACTION_KINDS).join(', ')}` }),
   })
+  .superRefine(validateTransaction)
+  .transform((transaction) =>
+    transaction.source === AGENT_SOURCE ? transaction : { ...transaction, agent: undefined },
+  );
+
+// Financial corrections are intentionally separate from routine policy edits.
+// They require an updated commission and an audit reason.
+export const commissionCorrectionBodySchema = z
+  .discriminatedUnion('kind', [
+    giSchema.extend({
+      commission: giCommission,
+      correctionReason: text('Correction reason', 500),
+      expectedVersion: z.coerce.number().int().min(0, 'Workflow version must be zero or greater'),
+    }),
+    liSchema.extend({
+      commission: liCommission,
+      correctionReason: text('Correction reason', 500),
+      expectedVersion: z.coerce.number().int().min(0, 'Workflow version must be zero or greater'),
+    }),
+  ])
+  .superRefine(validateTransaction)
   .transform((transaction) =>
     transaction.source === AGENT_SOURCE ? transaction : { ...transaction, agent: undefined },
   );

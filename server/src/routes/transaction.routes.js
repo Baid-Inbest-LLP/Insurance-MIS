@@ -9,6 +9,7 @@ import {
 	listTransactionsQuerySchema,
 	commissionEntryQuerySchema,
 	commissionWorkflowBodySchema,
+	commissionCorrectionBodySchema,
 	transactionBodySchema,
 	transactionParamsSchema,
 } from "../validators/transaction.validator.js";
@@ -34,6 +35,12 @@ router.get(
 	"/commission-entries",
 	validate(commissionEntryQuerySchema, "query"),
 	transactions.listCommissionEntries,
+);
+router.put(
+	"/:id/correct-policy-commission",
+	validate(transactionParamsSchema, "params"),
+	validate(commissionCorrectionBodySchema),
+	transactions.correctPolicyAndCommission,
 );
 router.put(
 	"/:id/commission-workflow",
