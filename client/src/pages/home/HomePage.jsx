@@ -7,6 +7,7 @@ import {
   Bar,
   BarChart,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -55,17 +56,6 @@ const MONTHLY_COLORS = [
   "#607d8b",
   "#718b3d",
   "#b06c90",
-];
-const COMPANY_COLORS = [
-  "#6c5aa8",
-  "#4d72b8",
-  "#2786a8",
-  "#218b7a",
-  "#5e9a4b",
-  "#bf8b32",
-  "#c66d4d",
-  "#a45a7f",
-  "#718394",
 ];
 const currentFinancialYear = () => getFinancialYearStartYear();
 const fallbackFinancialYears = () =>
@@ -483,6 +473,9 @@ export default function HomePage() {
   const navigate = useNavigate();
   const { data: user } = useMe();
   const isCommissionEmployee = user?.role === ROLES.EMP_COMMISSION;
+  const isManagementUser = [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD].includes(
+    user?.role,
+  );
   const initialQuery = useDashboard({ section: "initial" });
   const initialData = initialQuery.data;
   const years = initialData?.years ?? [];
@@ -510,6 +503,12 @@ export default function HomePage() {
                 <XAxis dataKey="label" tick={{ fontSize: 12 }} />
                 <YAxis tickFormatter={formatCompactCurrency} width={72} tick={{ fontSize: 11 }} />
                 <Tooltip content={<PremiumTooltip />} cursor={false} />
+                <Legend
+                  verticalAlign="top"
+                  align="right"
+                  iconType="square"
+                  wrapperStyle={{ fontSize: 12 }}
+                />
                 <Bar dataKey="premium" name="Premium" fill="#0f6b8d" radius={[4, 4, 0, 0]} activeBar={false} />
                 <Bar dataKey="commission" name="Commission" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />
               </BarChart>
@@ -619,7 +618,11 @@ export default function HomePage() {
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <DashboardPanel
-          heading="Companies Wise Premium"
+          heading={
+            isManagementUser
+              ? "Companies Wise Premium vs Commission"
+              : "Companies Wise Premium"
+          }
           section="companies"
           periodKey="companies"
           years={years}
@@ -629,6 +632,13 @@ export default function HomePage() {
         >
           {({ data, drillDown: open }) => {
             const rows = companyChartRows(data?.insurers ?? []);
+            const showCommission = Boolean(
+              isManagementUser && data?.permissions?.companyCommission,
+            );
+            const openCompany = (event) => {
+              const row = event?.payload ?? event;
+              if (row?.isDrillable) open({ insurer: row.id });
+            };
             return rows.length ? (
               <ResponsiveContainer width="100%" height={300}>
                 <BarChart
@@ -647,21 +657,23 @@ export default function HomePage() {
                   <Bar
                     dataKey="premium"
                     name="Premium"
+                    fill="#6c5aa8"
                     radius={[0, 4, 4, 0]}
                     activeBar={false}
-                    onClick={(event) => {
-                      const row = event.payload ?? event;
-                      if (row.isDrillable) open({ insurer: row.id });
-                    }}
-                  >
-                    {rows.map((row, index) => (
-                      <Cell
-                        key={row.id ?? row.name}
-                        fill={COMPANY_COLORS[index % COMPANY_COLORS.length]}
-                        cursor={row.isDrillable ? "pointer" : "default"}
-                      />
-                    ))}
-                  </Bar>
+                    cursor="pointer"
+                    onClick={openCompany}
+                  />
+                  {showCommission && (
+                    <Bar
+                      dataKey="commission"
+                      name="Commission"
+                      fill="#c38a29"
+                      radius={[0, 4, 4, 0]}
+                      activeBar={false}
+                      cursor="pointer"
+                      onClick={openCompany}
+                    />
+                  )}
                 </BarChart>
               </ResponsiveContainer>
             ) : (

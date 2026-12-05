@@ -8,6 +8,8 @@ import { ApiError } from '../utils/ApiError.js';
 
 const round = (value) => Math.round(((value ?? 0) + Number.EPSILON) * 100) / 100;
 const COMMISSION_AMOUNT = { $ifNull: ['$commission.totalCommission', '$commission.amount'] };
+const COMPANY_COMMISSION_ROLES = new Set([ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD]);
+const canViewCompanyCommission = (actor) => COMPANY_COMMISSION_ROLES.has(actor.role);
 const NORMALIZED_CLIENT_NAME = {
   $toUpper: {
     $trim: {
@@ -204,13 +206,14 @@ const mapNames = async (departmentIds, masterField, ids) => {
   return new Map(masters.map((item) => [String(item.id), item.name]));
 };
 
-const namedRows = (groups, names) =>
+const namedRows = (groups, names, { includeCommission = false } = {}) =>
   groups.map((group) => ({
     id: group._id ? String(group._id) : null,
     name: names.get(String(group._id)) ?? 'Unspecified',
     isDrillable: Boolean(group._id),
     policies: group.policies,
     premium: round(group.premium),
+    ...(includeCommission && { commission: round(group.commission) }),
   }));
 
 // A panel asks only for its own aggregation. This avoids recalculating every
@@ -218,8 +221,15 @@ const namedRows = (groups, names) =>
 export const getDashboardSection = async ({ actor, filters }) => {
   await assertValidDashboardFilters({ actor, filters });
   const { match, departmentIds, includeCommission } = dashboardContext(actor, filters);
+  const includeCompanyCommission = canViewCompanyCommission(actor);
   const section = filters.section;
-  const withMeta = (data) => ({ permissions: { commission: includeCommission }, ...data });
+  const withMeta = (data) => ({
+    permissions: {
+      commission: includeCommission,
+      companyCommission: includeCompanyCommission,
+    },
+    ...data,
+  });
 
   if (section === 'initial') {
     const { section: _section, ...dashboardFilters } = filters;
@@ -314,9 +324,21 @@ export const getDashboardSection = async ({ actor, filters }) => {
 
   if (section === 'companies' || section === 'business-types') {
     const field = section === 'companies' ? 'insurer' : 'businessType';
-    const groups = await Transaction.aggregate([{ $match: match }, ...groupBy(field)]);
+    const groups = await Transaction.aggregate([
+      { $match: match },
+      ...groupBy(
+        field,
+        section === 'companies' && includeCompanyCommission
+          ? { commission: { $sum: COMMISSION_AMOUNT } }
+          : {},
+      ),
+    ]);
     const names = await mapNames(await contextDepartmentIds({ departmentIds, match }), field, groups.map((group) => group._id));
-    return withMeta({ [section === 'companies' ? 'insurers' : 'businessTypes']: namedRows(groups, names) });
+    return withMeta({
+      [section === 'companies' ? 'insurers' : 'businessTypes']: namedRows(groups, names, {
+        includeCommission: section === 'companies' && includeCompanyCommission,
+      }),
+    });
   }
 
   if (section === 'offices') {
@@ -345,6 +367,7 @@ export const getDashboard = async ({ actor, filters }) => {
   const match = dashboardMatch(actor, filters);
   const departmentIds = filters.department ? [toObjectId(filters.department)] : isStaffRole(actor.role) ? actor.departments : [];
   const includeCommission = canViewCommission(actor);
+  const includeCompanyCommission = canViewCompanyCommission(actor);
 
   const [summaryRows, monthly, insurerGroups, lobGroups, branchGroups, sourceGroups, businessGroups, productGroups, recent, commissionStatusRows, odTpRows] =
     await Promise.all([
@@ -373,7 +396,13 @@ export const getDashboard = async ({ actor, filters }) => {
         },
         { $sort: { '_id.year': 1, '_id.month': 1 } },
       ]),
-      Transaction.aggregate([{ $match: match }, ...groupBy('insurer')]),
+      Transaction.aggregate([
+        { $match: match },
+        ...groupBy(
+          'insurer',
+          includeCompanyCommission ? { commission: { $sum: COMMISSION_AMOUNT } } : {},
+        ),
+      ]),
       Transaction.aggregate([{ $match: match }, ...groupBy('lob')]),
       Transaction.aggregate([{ $match: match }, ...groupBy('branch')]),
       Transaction.aggregate([{ $match: match }, ...groupBy('source')]),
@@ -415,7 +444,10 @@ export const getDashboard = async ({ actor, filters }) => {
   const odTp = odTpRows[0] ?? { od: 0, tp: 0 };
 
   return {
-    permissions: { commission: includeCommission },
+    permissions: {
+      commission: includeCommission,
+      companyCommission: includeCompanyCommission,
+    },
     appliedFilters: { ...filters, from: filters.from ?? getFinancialYearStart() },
     kpis: {
       policies: summary.policies,
@@ -435,7 +467,9 @@ export const getDashboard = async ({ actor, filters }) => {
         { id: 'tp', name: 'TP Commission', premium: round(odTp.tp), policies: 0, isDrillable: false },
       ],
     }),
-    insurers: namedRows(insurerGroups, insurers).slice(0, 10),
+    insurers: namedRows(insurerGroups, insurers, {
+      includeCommission: includeCompanyCommission,
+    }).slice(0, 10),
     lobs: namedRows(lobGroups, lobs),
     offices: namedRows(branchGroups, branchNames),
     sources: sourceGroups.map((group) => ({ id: group._id || null, name: group._id || 'Unspecified', isDrillable: Boolean(group._id), policies: group.policies, premium: round(group.premium) })),
