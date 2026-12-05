@@ -654,6 +654,14 @@ export default function HomePage() {
                     tick={{ fontSize: 11 }}
                   />
                   <Tooltip content={<PremiumTooltip />} cursor={false} />
+                  {showCommission && (
+                    <Legend
+                      verticalAlign="top"
+                      align="right"
+                      iconType="square"
+                      wrapperStyle={{ fontSize: 12 }}
+                    />
+                  )}
                   <Bar
                     dataKey="premium"
                     name="Premium"
