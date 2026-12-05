@@ -27,7 +27,12 @@ export const POLICY_ACTIVITY_ACTIONS = [
 
 const policyActivitySchema = new mongoose.Schema(
   {
-    transaction: { type: ObjectId, ref: "Transaction", required: true, index: true },
+    transaction: {
+      type: ObjectId,
+      ref: "Transaction",
+      required: true,
+      index: true,
+    },
     action: { type: String, enum: POLICY_ACTIVITY_ACTIONS, required: true },
     changedBy: { type: ObjectId, ref: "User", required: true },
     changedAt: { type: Date, required: true, default: Date.now },
@@ -52,4 +57,8 @@ policyActivitySchema.index(
 );
 
 // Keep the Mongo collection name explicit for operational visibility.
-export const PolicyActivity = mongoose.model("PolicyActivity", policyActivitySchema, "PolicyActivity");
+export const PolicyActivity = mongoose.model(
+  "PolicyActivity",
+  policyActivitySchema,
+  "PolicyActivity",
+);
