@@ -7,3 +7,4 @@ export { Master } from './Master.js';
 export { Department } from './Department.js';
 export { Transaction, GiTransaction, LiTransaction } from './Transaction.js';
 export { TransactionDraft } from './TransactionDraft.js';
+export { PolicyActivity } from './PolicyActivity.js';

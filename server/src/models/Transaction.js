@@ -50,6 +50,41 @@ const commissionWorkflowHistorySchema = new mongoose.Schema(
   { _id: false, strict: 'throw' },
 );
 
+// Legacy policy-level audit shape, retained only for backwards compatibility
+// while existing documents are moved into the PolicyActivity collection.
+const auditChangeSchema = new mongoose.Schema(
+  {
+    field: { type: String, required: true, maxlength: 100 },
+    before: { type: String, default: null },
+    after: { type: String, default: null },
+  },
+  { _id: false, strict: 'throw' },
+);
+
+const auditHistorySchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      enum: [
+        'policy-created',
+        'policy-updated',
+        'policy-deleted',
+        'commission-approval',
+        'commission-entry',
+        'commission-payment',
+        'policy-commission-correction',
+        'commission-note',
+      ],
+      required: true,
+    },
+    changedBy: { type: ObjectId, ref: 'User', required: true },
+    changedAt: { type: Date, required: true, default: Date.now },
+    reason: { type: String, trim: true, maxlength: 500 },
+    changes: { type: [auditChangeSchema], default: [] },
+  },
+  { _id: false, strict: 'throw' },
+);
+
 // One collection for GI and LI; `kind` picks the extra fields.
 const transactionSchema = new mongoose.Schema(
   {
@@ -86,7 +121,10 @@ const transactionSchema = new mongoose.Schema(
     // Do not apply a schema default here: old records must remain distinguishable
     // from new workflow records until the migration has run.
     commissionWorkflow: { type: commissionWorkflowSchema, default: undefined },
+    // Legacy embedded history is retained only so existing records can be
+    // displayed and migrated. New activity is stored in PolicyActivity.
     commissionWorkflowHistory: { type: [commissionWorkflowHistorySchema], default: [] },
+    auditHistory: { type: [auditHistorySchema], default: [] },
   },
   { timestamps: true, strict: 'throw', discriminatorKey: 'kind' },
 );

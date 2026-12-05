@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES } from "../../constants";
 import {
@@ -14,6 +15,7 @@ import { ageOn, maturityDate } from "../../lib/policyDates";
 import { formatCurrency, formatDate } from "../../utils/format";
 import Skeleton from "../../components/common/Skeleton";
 import KindBadge from "./KindBadge";
+import PolicyAuditDrawer from "./PolicyAuditDrawer";
 
 const day = (value) => (value ? String(value).slice(0, 10) : "");
 const date = (value) => (value ? formatDate(value) : null);
@@ -21,6 +23,30 @@ const percent = (value) =>
   value === undefined || value === null ? null : `${value}%`;
 const money = (value) =>
   value === undefined || value === null ? null : formatCurrency(value);
+
+const COMMISSION_ACTIVITY_ACTIONS = new Set([
+  "commission-approval",
+  "commission-entry",
+  "commission-payment",
+  "policy-commission-correction",
+  "commission-note",
+]);
+
+const LEGACY_WORKFLOW_ACTIONS = {
+  approval: "commission-approval",
+  "commission-entry": "commission-entry",
+  payment: "commission-payment",
+  correction: "policy-commission-correction",
+  note: "commission-note",
+};
+
+const COMMISSION_ACTIVITY_LABELS = {
+  "commission-approval": "Commission approval updated",
+  "commission-entry": "Commission entry updated",
+  "commission-payment": "Commission payment updated",
+  "policy-commission-correction": "Policy and commission corrected",
+  "commission-note": "Commission note updated",
+};
 
 function Detail({ label, children }) {
   const empty = children === undefined || children === null || children === "";
@@ -57,6 +83,7 @@ export default function TransactionDetailPage() {
   const [searchParams] = useSearchParams();
   const { data: user } = useMe();
   const { data: transaction, isLoading, error } = useTransaction(id);
+  const [showHistory, setShowHistory] = useState(false);
   const returnToCommissionEntry = searchParams.get("from") === "commission-entries";
 
   const backLink = (
@@ -92,7 +119,25 @@ export default function TransactionDetailPage() {
   const t = transaction;
   const approvalStatus = COMMISSION_APPROVAL_STATUSES.find((item) => item.value === t.commissionWorkflow?.approvalStatus);
   const paymentStatus = COMMISSION_PAYMENT_STATUSES.find((item) => item.value === t.commissionWorkflow?.paymentStatus);
-  const commissionHistory = t.commissionWorkflowHistory ?? [];
+  // New entries live in PolicyActivity and are returned through auditHistory.
+  // Include embedded workflow history only until its migration has run, while
+  // excluding any row already represented by its structured audit equivalent.
+  const externalCommissionHistory = (t.auditHistory ?? []).filter((entry) =>
+    COMMISSION_ACTIVITY_ACTIONS.has(entry.action),
+  );
+  const commissionHistory = [
+    ...externalCommissionHistory,
+    ...(t.commissionWorkflowHistory ?? [])
+      .map((entry) => ({ ...entry, action: LEGACY_WORKFLOW_ACTIONS[entry.action] ?? entry.action }))
+      .filter(
+        (entry) =>
+          !externalCommissionHistory.some(
+            (auditEntry) =>
+              auditEntry.action === entry.action &&
+              new Date(auditEntry.changedAt).getTime() === new Date(entry.changedAt).getTime(),
+          ),
+      ),
+  ];
   const isGi = t.kind === TRANSACTION_KINDS.GI;
 
   return (
@@ -106,7 +151,12 @@ export default function TransactionDetailPage() {
             {t.clientName} · {t.department.name}
           </p>
         </div>
-        {backLink}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-secondary whitespace-nowrap" onClick={() => setShowHistory(true)}>
+            View Activity
+          </button>
+          {backLink}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -207,7 +257,7 @@ export default function TransactionDetailPage() {
           </Detail>
           <Detail label="Payment Status">
             {t.commissionWorkflow?.entryStatus === "entered"
-              ? paymentStatus?.label ?? commissionStatus.label ?? "Pending payment"
+              ? paymentStatus?.label ?? "Pending payment"
               : "Not applicable"}
           </Detail>
           {t.commissionWorkflow?.entryStatus === "entered" && (
@@ -268,10 +318,13 @@ export default function TransactionDetailPage() {
         <section className="card p-6">
           <h3 className="company-form-section-title mb-4">Commission Workflow History</h3>
           <div className="space-y-3">
-            {commissionHistory.slice().reverse().map((entry, index) => (
+            {commissionHistory
+              .slice()
+              .sort((left, right) => new Date(right.changedAt).getTime() - new Date(left.changedAt).getTime())
+              .map((entry, index) => (
               <div key={`${entry.changedAt}-${index}`} className="border-b border-gray-100 pb-3 last:border-0 last:pb-0">
                 <p className="detail-value">
-                  {String(entry.action ?? 'update').replace('-', ' ')}
+                  {COMMISSION_ACTIVITY_LABELS[entry.action] ?? String(entry.action ?? 'update').replaceAll('-', ' ')}
                   {' · '}
                   {entry.changedBy?.name ?? 'System'}
                   {' · '}
@@ -289,6 +342,7 @@ export default function TransactionDetailPage() {
         <Detail label="Created On">{date(t.createdAt)}</Detail>
         <Detail label="Last Updated">{date(t.updatedAt)}</Detail>
       </Section>
+      <PolicyAuditDrawer transactionId={id} open={showHistory} onClose={() => setShowHistory(false)} />
     </div>
   );
 }

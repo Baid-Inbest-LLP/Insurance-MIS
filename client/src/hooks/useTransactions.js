@@ -29,12 +29,13 @@ export const useCommissionEntries = (params, enabled = true) =>
     enabled,
   });
 
-export const useTransaction = (id) =>
+export const useTransaction = (id, enabled = true) =>
   useQuery({
     queryKey: queryKeys.transaction(id),
     queryFn: () => fetchTransaction(id),
     staleTime: TRANSACTION_STALE_TIME,
     retry: false,
+    enabled: Boolean(id) && enabled,
   });
 
 // Starts loading a transaction before it is opened, e.g. when the pointer reaches its button.

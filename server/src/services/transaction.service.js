@@ -4,6 +4,7 @@ import {
 	GiTransaction,
 	LiTransaction,
 	Master,
+	PolicyActivity,
 	Transaction,
 } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -25,6 +26,25 @@ const OPTIONAL_FIELDS = {
 		"ncb",
 	],
 	[TRANSACTION_KINDS.LI]: [...SHARED_OPTIONAL_FIELDS, "nextDueDate"],
+};
+
+// A creation event is a snapshot, rather than an edit. Keep the field list
+// explicit so internal values (workflow version, ids managed by Mongo, etc.)
+// are never unintentionally exposed in the activity drawer.
+const CREATION_AUDIT_FIELDS = {
+	shared: [
+		"department", "branch", "insurerAddress", "officeCode", "policyDate", "entryDate",
+		"policyNo", "clientName", "insurer", "businessType", "lob", "groupName", "bqp",
+		"productType", "agent", "source", "netPremium", "gst", "premium", "reference",
+	],
+	[TRANSACTION_KINDS.GI]: [
+		"clientGst", "vehicleNo", "maker", "model", "mfgDate", "ncb", "policyPeriodFrom",
+		"policyPeriodTo", "odPremium", "thirdPartyCover", "agentStampDuty",
+	],
+	[TRANSACTION_KINDS.LI]: [
+		"commencementDate", "nextDueDate", "paymentTermYears", "policyTermYears", "frequency",
+		"actualPaymentDate", "premiumPerMonth", "sumAssured",
+	],
 };
 
 // These fields establish the financial basis on which commission is approved.
@@ -54,13 +74,72 @@ const valuesEqual = (left, right) => {
 const changedFields = (transaction, data, fields) =>
 	fields.filter((field) => !valuesEqual(transaction[field], data[field]));
 
+const AUDIT_FIELD_LABELS = {
+	department: "Department", entryDate: "Entry date",
+	policyDate: "Policy date", policyNo: "Policy number", clientName: "Client name",
+	insurerAddress: "Insurer address", officeCode: "Office code", branch: "Branch",
+	insurer: "Insurer", businessType: "Business type", lob: "LOB", productType: "Product type",
+	groupName: "Group name", bqp: "BQP", agent: "Agent", source: "Source", reference: "Reference",
+	netPremium: "Net premium", gst: "GST", premium: "Premium", odPremium: "OD premium",
+	thirdPartyCover: "Third-party cover", agentStampDuty: "Agent stamp duty",
+	policyPeriodFrom: "Policy period from", policyPeriodTo: "Policy period to",
+	clientGst: "Client GST", vehicleNo: "Vehicle number", maker: "Maker", model: "Model",
+	mfgDate: "Manufacturing date", ncb: "NCB (%)", commencementDate: "Commencement date",
+	nextDueDate: "Next due date", paymentTermYears: "Payment term (years)",
+	policyTermYears: "Policy term (years)", frequency: "Payment frequency",
+	actualPaymentDate: "Actual payment date", premiumPerMonth: "Premium per month",
+	sumAssured: "Sum assured",
+	approvalStatus: "Approval", entryStatus: "Commission entry", paymentStatus: "Commission status",
+	insurerApprovalReference: "Insurer approval reference", paymentReference: "Payment reference",
+	receivedDate: "Payment received date", commission: "Commission",
+	odCommission: "OD commission", tpCommission: "TP commission", totalCommission: "Total commission",
+	odCommissionPercent: "OD commission (%)", tpCommissionPercent: "TP commission (%)",
+	totalCommissionPercent: "Total commission (%)", amount: "Commission amount", percentage: "Commission (%)",
+};
+
+const auditValue = (value) => {
+	if (value === undefined || value === null || value === "") return null;
+	if (value instanceof Date) return value.toISOString().slice(0, 10);
+	if (typeof value === "object" && value._id) return String(value._id);
+	return String(value);
+};
+
+const auditChanges = (before, after, fields) =>
+	fields
+		.filter((field) => !valuesEqual(before[field], after[field]))
+		.map((field) => ({
+			field: AUDIT_FIELD_LABELS[field] ?? field,
+			before: auditValue(before[field]),
+			after: auditValue(after[field]),
+		}));
+
 const DETAIL_POPULATE = [
 	{ path: "department", select: "name" },
 	{ path: "branch", select: "label" },
 	{ path: "agent", select: "name" },
 	{ path: "createdBy", select: "name" },
-  { path: "commissionWorkflowHistory.changedBy", select: "name" },
+	{ path: "commissionWorkflowHistory.changedBy", select: "name" },
+	{ path: "auditHistory.changedBy", select: "name" },
 ];
+
+const COMMISSION_ACTIVITY_ACTIONS = new Set([
+	"commission-approval",
+	"commission-entry",
+	"commission-payment",
+	"policy-commission-correction",
+	"commission-note",
+]);
+
+const createPolicyActivity = async (activity) => PolicyActivity.create(activity);
+
+const getPolicyActivities = async (transactionId, actor) => {
+	const query = { transaction: transactionId };
+	if (!canViewCommission(actor)) query.action = { $nin: [...COMMISSION_ACTIVITY_ACTIONS] };
+	return PolicyActivity.find(query)
+		.sort({ changedAt: 1, _id: 1 })
+		.populate({ path: "changedBy", select: "name" })
+		.lean();
+};
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
@@ -332,7 +411,20 @@ export const getTransaction = async ({ id, actor }) => {
 	if (isStaffRole(actor.role) && !isHod(actor.role) && !canReadDepartmentPolicy && !transaction.createdBy.equals(actor._id))
 		throw ApiError.forbidden("You do not have permission to view this policy");
 	const [dto] = await hydrate([transaction], { populate: DETAIL_POPULATE, toDto: toTransactionDto });
-	if (!canViewCommission(actor)) delete dto.commission;
+	const externalActivities = await getPolicyActivities(transaction._id, actor);
+	// Preserve the existing Activity drawer response shape while legacy embedded
+	// records are migrated out of Transaction documents.
+	dto.auditHistory = [...(dto.auditHistory ?? []), ...externalActivities];
+	if (!canViewCommission(actor)) {
+		delete dto.commission;
+		delete dto.commissionWorkflow;
+		delete dto.commissionWorkflowHistory;
+		// Premium-only users may see the policy lifecycle, but never commission
+		// decisions, amounts, or payment activity through the activity drawer.
+		dto.auditHistory = (dto.auditHistory ?? []).filter((entry) =>
+			["policy-created", "policy-updated", "policy-deleted"].includes(entry.action),
+		);
+	}
 	return dto;
 };
 
@@ -350,7 +442,22 @@ export const createTransaction = async ({ actor, data }) => {
 			paymentStatus: null,
 			version: 0,
 		};
-		await Model.create({ ...data, commissionWorkflow, createdBy: actor._id });
+		const creationFields = [
+			...CREATION_AUDIT_FIELDS.shared,
+			...CREATION_AUDIT_FIELDS[data.kind],
+		];
+		const transaction = await Model.create({
+			...data,
+			commissionWorkflow,
+			createdBy: actor._id,
+		});
+		await createPolicyActivity({
+			transaction: transaction._id,
+			action: "policy-created",
+			changedBy: actor._id,
+			changedAt: new Date(),
+			changes: auditChanges({}, data, creationFields),
+		});
 	} catch (error) {
 		rethrowDuplicate(error);
 	}
@@ -379,15 +486,29 @@ export const updateTransaction = async ({ id, actor, data }) => {
 
 	await assertReferences(data, transaction);
 
+	const auditedFields = [...new Set([
+		...Object.keys(fields),
+		...OPTIONAL_FIELDS[kind].filter((field) => fields[field] === undefined && transaction[field] !== undefined),
+	])];
+	const beforePolicy = Object.fromEntries(auditedFields.map((field) => [field, transaction[field]]));
 	for (const field of OPTIONAL_FIELDS[kind])
 		if (fields[field] === undefined) transaction.set(field, undefined);
 	const sent = Object.fromEntries(
 		Object.entries(fields).filter(([, value]) => value !== undefined),
 	);
 	transaction.set({ ...sent, updatedBy: actor._id });
-
+	const policyChanges = auditChanges(beforePolicy, transaction, auditedFields);
 	try {
 		await transaction.save();
+		if (policyChanges.length) {
+			await createPolicyActivity({
+				transaction: transaction._id,
+				action: "policy-updated",
+				changedBy: actor._id,
+				changedAt: new Date(),
+				changes: policyChanges,
+			});
+		}
 	} catch (error) {
 		rethrowDuplicate(error);
 	}
@@ -401,6 +522,13 @@ export const deleteTransaction = async ({ id, actor }) => {
 	transaction.deletedAt = new Date();
 	transaction.updatedBy = actor._id;
 	await transaction.save();
+	await createPolicyActivity({
+		transaction: transaction._id,
+		action: "policy-deleted",
+		changedBy: actor._id,
+		changedAt: transaction.deletedAt,
+		changes: [],
+	});
 };
 
 const commissionTabQuery = (tab) => {
@@ -536,19 +664,36 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 	};
 };
 
-const workflowSnapshot = (workflow, commission) => ({
-	approvalStatus: workflow.approvalStatus,
-	entryStatus: workflow.entryStatus,
-	paymentStatus: workflow.paymentStatus,
-	approvalDate: workflow.approvalDate ?? null,
-	entryDate: workflow.entryDate ?? null,
-	receivedDate: workflow.receivedDate ?? null,
-	insurerApprovalReference: workflow.insurerApprovalReference ?? null,
-	paymentReference: workflow.paymentReference ?? null,
-	commission: commission?.toObject?.() ?? commission ?? null,
-});
-
 const isWorkflowCorrector = (actor) => !isStaffRole(actor.role) || isHod(actor.role);
+
+const workflowAuditChanges = (before, after, beforeCommission, afterCommission) => {
+	const changes = auditChanges(before, after, [
+		"approvalStatus",
+		"entryStatus",
+		"paymentStatus",
+		"insurerApprovalReference",
+		"paymentReference",
+		"receivedDate",
+	]);
+	const normalizedCommission = (commission) => {
+		const value = commission?.toObject?.() ?? commission ?? null;
+		if (!value) return {};
+		// Payment/approval states are recorded separately, so do not create a
+		// duplicate commission-change item when only a workflow status changes.
+		const { status, ...amounts } = value;
+		return amounts;
+	};
+	changes.push(...auditChanges(
+		normalizedCommission(beforeCommission),
+		normalizedCommission(afterCommission),
+		[
+			"odCommission", "tpCommission", "totalCommission",
+			"odCommissionPercent", "tpCommissionPercent", "totalCommissionPercent",
+			"amount", "percentage",
+		],
+	));
+	return changes;
+};
 
 // Updates are atomic against the workflow version. That prevents a second
 // processor from saving stale values over the first processor's decision.
@@ -660,13 +805,19 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 				: paymentChanged
 					? "payment"
 					: "note";
-	const history = {
-		action,
+	const auditAction = {
+		approval: "commission-approval",
+		"commission-entry": "commission-entry",
+		payment: "commission-payment",
+		correction: "policy-commission-correction",
+		note: "commission-note",
+	}[action];
+	const auditHistory = {
+		action: auditAction,
 		changedBy: actor._id,
 		changedAt: now,
 		...(data.remarks && { reason: data.remarks }),
-		before: workflowSnapshot(current, transaction.commission),
-		after: workflowSnapshot(next, nextCommission),
+		changes: workflowAuditChanges(current, next, transaction.commission, nextCommission),
 	};
 	const versionFilter =
 		currentVersion === 0
@@ -680,12 +831,12 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 				updatedBy: actor._id,
 				...((data.commission || paymentChanged) && nextCommission && { commission: nextCommission }),
 			},
-			$push: { commissionWorkflowHistory: history },
 		},
 		{ runValidators: true },
 	);
 	if (updated.modifiedCount !== 1)
 		throw ApiError.conflict("This commission entry was updated by another user. Reload it before saving.");
+	await createPolicyActivity({ transaction: transaction._id, ...auditHistory });
 };
 
 const commissionAmountsEqual = (left, right) => {
@@ -712,6 +863,9 @@ export const correctPolicyAndCommission = async ({ id, actor, data }) => {
 	await assertReferences(data, transaction);
 	const beforeCommission = transaction.commission?.toObject?.() ?? transaction.commission;
 	const { kind, department, correctionReason, expectedVersion, commission, ...fields } = data;
+	const beforePolicy = Object.fromEntries(
+		Object.keys(fields).map((field) => [field, transaction[field]]),
+	);
 	const commissionChanged = !commissionAmountsEqual(beforeCommission, commission);
 	const now = new Date();
 	const next = {
@@ -735,16 +889,20 @@ export const correctPolicyAndCommission = async ({ id, actor, data }) => {
 		commissionWorkflow: next,
 		updatedBy: actor._id,
 	});
-	transaction.commissionWorkflowHistory.push({
-		action: "correction",
-		changedBy: actor._id,
-		changedAt: now,
-		reason: correctionReason,
-		before: workflowSnapshot(current, beforeCommission),
-		after: workflowSnapshot(next, nextCommission),
-	});
+	const correctionChanges = [
+		...auditChanges(beforePolicy, transaction, Object.keys(fields)),
+		...workflowAuditChanges(current, next, beforeCommission, nextCommission),
+	];
 	try {
 		await transaction.save();
+		await createPolicyActivity({
+			transaction: transaction._id,
+			action: "policy-commission-correction",
+			changedBy: actor._id,
+			changedAt: now,
+			reason: correctionReason,
+			changes: correctionChanges,
+		});
 	} catch (error) {
 		rethrowDuplicate(error);
 	}

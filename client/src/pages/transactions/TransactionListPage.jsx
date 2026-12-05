@@ -24,6 +24,7 @@ import useReportScope from "../reports/useReportScope";
 import DraftsModal from "./DraftsModal";
 import KindBadge from "./KindBadge";
 import TransactionForm from "./TransactionForm";
+import PolicyAuditDrawer from "./PolicyAuditDrawer";
 
 const LIMIT = 20;
 
@@ -78,6 +79,7 @@ export default function TransactionListPage() {
   const [showDrafts, setShowDrafts] = useState(false);
   // The draft being finished in the form, or null.
   const [resumingDraft, setResumingDraft] = useState(null);
+  const [historyId, setHistoryId] = useState(null);
 
   const updateListParams = useCallback(
     (changes, { replace = false } = {}) => {
@@ -247,6 +249,7 @@ export default function TransactionListPage() {
         <RowActions
           onView={() => navigate(`${ROUTES.TRANSACTIONS}/${t._id}`)}
           onEdit={() => setEditing(t._id)}
+          onHistory={() => setHistoryId(t._id)}
           onDelete={canDelete(t) ? () => setConfirmDelete(t) : undefined}
           viewProps={{
             title: "View Policy",
@@ -259,6 +262,11 @@ export default function TransactionListPage() {
               ? "Edit Policy"
               : "You do not have permission to edit this policy",
             ariaLabel: `Edit ${t.policyNo}`,
+            onPrefetch: () => prefetchTransaction(t._id),
+          }}
+          historyProps={{
+            title: "View policy activity",
+            ariaLabel: `View activity for ${t.policyNo}`,
             onPrefetch: () => prefetchTransaction(t._id),
           }}
           deleteProps={{
@@ -358,6 +366,8 @@ export default function TransactionListPage() {
           onClose={() => setResumingDraft(null)}
         />
       )}
+
+      <PolicyAuditDrawer transactionId={historyId} open={Boolean(historyId)} onClose={() => setHistoryId(null)} />
 
       <ConfirmModal
         open={!!confirmDelete}

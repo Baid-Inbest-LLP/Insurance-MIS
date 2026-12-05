@@ -43,6 +43,12 @@ const restoreIcon = (
   </svg>
 );
 
+const historyIcon = (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l2.5 1.5M3.5 12a8.5 8.5 0 108.5-8.5A8.5 8.5 0 003.5 12zm0 0H7" />
+  </svg>
+);
+
 function ActionButton({ icon, onClick, onPrefetch, disabled, title, ariaLabel, enabledClass }) {
   return (
     <button
@@ -60,14 +66,17 @@ function ActionButton({ icon, onClick, onPrefetch, disabled, title, ariaLabel, e
   );
 }
 
-// View/edit/restore/delete icon buttons for a table's Actions column; omit a handler to hide its button.
+// View/edit/history/restore/delete icon buttons for a table's Actions column;
+// omit a handler to hide its button.
 export default function RowActions({
   onView,
   onEdit,
+  onHistory,
   onRestore,
   onDelete,
   viewProps = {},
   editProps = {},
+  historyProps = {},
   restoreProps = {},
   deleteProps = {},
   className = '',
@@ -94,6 +103,17 @@ export default function RowActions({
           disabled={editProps.disabled}
           title={editProps.title ?? 'Edit'}
           ariaLabel={editProps.ariaLabel ?? 'Edit'}
+        />
+      )}
+      {onHistory && (
+        <ActionButton
+          icon={historyIcon}
+          onClick={onHistory}
+          onPrefetch={historyProps.onPrefetch}
+          enabledClass="settings-action-btn--enabled"
+          disabled={historyProps.disabled}
+          title={historyProps.title ?? 'View history'}
+          ariaLabel={historyProps.ariaLabel ?? 'View history'}
         />
       )}
       {onRestore && (

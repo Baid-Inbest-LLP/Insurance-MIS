@@ -20,6 +20,7 @@ import RowActions from '../../components/common/RowActions';
 import ReportFilters from '../reports/ReportFilters';
 import useReportScope from '../reports/useReportScope';
 import TransactionForm from './TransactionForm';
+import PolicyAuditDrawer from './PolicyAuditDrawer';
 
 const TABS = [
   ['pending-entry', 'Pending'],
@@ -187,6 +188,7 @@ export default function CommissionEntryPage() {
   const [selected, setSelected] = useState(null);
   const [addingPolicy, setAddingPolicy] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [historyId, setHistoryId] = useState(null);
   const updateQueueParams = useCallback((changes, { replace = false } = {}) => {
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
@@ -267,8 +269,10 @@ export default function CommissionEntryPage() {
           <RowActions
             onView={() => navigate(`${ROUTES.TRANSACTIONS}/${row._id}?from=commission-entries`)}
             onEdit={() => setEditing(row._id)}
+            onHistory={() => setHistoryId(row._id)}
             viewProps={{ title: 'View policy', ariaLabel: `View ${row.policyNo}`, onPrefetch: () => prefetchTransaction(row._id) }}
             editProps={{ disabled: !permitted, title: permitted ? 'Edit policy' : 'Policy details can only be edited by its owner or HOD', ariaLabel: `Edit ${row.policyNo}`, onPrefetch: () => prefetchTransaction(row._id) }}
+            historyProps={{ title: 'View policy activity', ariaLabel: `View activity for ${row.policyNo}`, onPrefetch: () => prefetchTransaction(row._id) }}
           />
           <button type="button" className="btn-secondary text-xs py-1.5 px-2" onClick={() => setSelected(row)}>Process</button>
         </div>;
@@ -325,5 +329,6 @@ export default function CommissionEntryPage() {
     {addingPolicy && <TransactionForm onClose={() => setAddingPolicy(false)} />}
     {editing && <EditPolicyModal id={editing} onClose={() => setEditing(null)} />}
     {selected && <WorkflowModal transaction={selected} onClose={() => setSelected(null)} />}
+    <PolicyAuditDrawer transactionId={historyId} open={Boolean(historyId)} onClose={() => setHistoryId(null)} />
   </div>;
 }
