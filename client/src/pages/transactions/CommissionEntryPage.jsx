@@ -24,7 +24,7 @@ import PolicyAuditDrawer from './PolicyAuditDrawer';
 
 const TABS = [
   ['pending-entry', 'Pending'],
-  ['completed-entry', 'Entry Done'],
+  ['completed-entry', 'Commission Entered'],
 ];
 
 const amount = (value) => (value === '' ? 0 : Number(value));
