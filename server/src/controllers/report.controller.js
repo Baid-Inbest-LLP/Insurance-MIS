@@ -40,7 +40,6 @@ const reportBranding = {
     extension: "png",
     width: 134,
     height: 98,
-    yOffset: 16,
   },
 };
 
