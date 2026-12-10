@@ -231,15 +231,6 @@ export const getDashboardSection = async ({ actor, filters }) => {
     ...data,
   });
 
-  if (section === 'initial') {
-    const { section: _section, ...dashboardFilters } = filters;
-    const [dashboard, years] = await Promise.all([
-      getDashboard({ actor, filters: dashboardFilters }),
-      getDashboardSection({ actor, filters: { ...dashboardFilters, section: 'years' } }),
-    ]);
-    return { ...dashboard, years: years.years };
-  }
-
   if (section === 'years') {
     const { policyDate: _policyDate, ...accessMatch } = match;
     const years = await Transaction.aggregate([
@@ -362,7 +353,14 @@ export const getDashboardSection = async ({ actor, filters }) => {
 };
 
 export const getDashboard = async ({ actor, filters }) => {
+  // The public endpoint is section-only. Keeping dashboard queries bounded to
+  // one panel prevents one browser request from launching every aggregation.
   if (filters.section) return getDashboardSection({ actor, filters });
+  throw ApiError.badRequest('Dashboard section is required');
+
+  /* Legacy all-dashboard aggregation retained below only temporarily for
+     source-history reference. It is intentionally unreachable and can be
+     removed after the next release cycle. */
   await assertValidDashboardFilters({ actor, filters });
   const match = dashboardMatch(actor, filters);
   const departmentIds = filters.department ? [toObjectId(filters.department)] : isStaffRole(actor.role) ? actor.departments : [];

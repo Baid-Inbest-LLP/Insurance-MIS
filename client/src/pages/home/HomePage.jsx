@@ -329,22 +329,16 @@ function DashboardPanel({
   className,
   children,
   onDrillDown,
-  initialData,
-  initialLoading,
-  initialError,
-  initialRefetch,
 }) {
   const [period, setPeriod] = useDashboardPeriod(periodKey);
   const params = useMemo(() => nonEmptyParams(periodParams(period)), [period]);
-  const useInitialData = period === String(currentFinancialYear());
   const sectionQuery = useDashboard(
     { ...params, section },
-    { enabled: !useInitialData },
   );
-  const data = useInitialData ? initialData : sectionQuery.data;
-  const isLoading = useInitialData ? initialLoading : sectionQuery.isLoading;
-  const isError = useInitialData ? initialError : sectionQuery.isError;
-  const retry = useInitialData ? initialRefetch : sectionQuery.refetch;
+  const data = sectionQuery.data;
+  const isLoading = sectionQuery.isLoading;
+  const isError = sectionQuery.isError;
+  const retry = sectionQuery.refetch;
   const title = (
     <>
       <h2 className="dashboard-heading text-sm font-semibold text-gray-800">
@@ -380,23 +374,17 @@ function DashboardPanel({
 function Overview({
   onDrillDown,
   years,
-  initialData,
-  initialLoading,
-  initialError,
-  initialRefetch,
   commissionFirst = false,
 }) {
   const [period, setPeriod] = useDashboardPeriod("overview");
   const params = useMemo(() => nonEmptyParams(periodParams(period)), [period]);
-  const useInitialData = period === String(currentFinancialYear());
   const overviewQuery = useDashboard(
     { ...params, section: "overview" },
-    { enabled: !useInitialData },
   );
-  const data = useInitialData ? initialData : overviewQuery.data;
-  const isLoading = useInitialData ? initialLoading : overviewQuery.isLoading;
-  const isError = useInitialData ? initialError : overviewQuery.isError;
-  const retry = useInitialData ? initialRefetch : overviewQuery.refetch;
+  const data = overviewQuery.data;
+  const isLoading = overviewQuery.isLoading;
+  const isError = overviewQuery.isError;
+  const retry = overviewQuery.refetch;
   const kpis = data?.kpis;
   const premiumCards = [
     {
@@ -476,25 +464,18 @@ export default function HomePage() {
   const isManagementUser = [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD].includes(
     user?.role,
   );
-  const initialQuery = useDashboard({ section: "initial" });
-  const initialData = initialQuery.data;
-  const years = initialData?.years ?? [];
-  const initialProps = {
-    initialData,
-    initialLoading: initialQuery.isLoading,
-    initialError: initialQuery.isError,
-    initialRefetch: initialQuery.refetch,
-  };
+  const yearsQuery = useDashboard({ section: "years" });
+  const years = yearsQuery.data?.years ?? [];
   const drillDown = (params, extra = {}) =>
     navigate(
       `/transactions?${new URLSearchParams({ ...params, ...extra }).toString()}`,
     );
-  const commissionDashboards = initialData?.permissions?.commission ? (
+  const commissionDashboards = user?.role && user.role !== ROLES.EMP_PREMIUM ? (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-      <DashboardPanel heading="Received vs Pending Commission" section="commission-status" periodKey="commission-status" years={years} onDrillDown={drillDown} {...initialProps}>
+      <DashboardPanel heading="Received vs Pending Commission" section="commission-status" periodKey="commission-status" years={years} onDrillDown={drillDown}>
         {({ data }) => <Ranking rows={data?.commissionStatus ?? []} onSelect={() => {}} />}
       </DashboardPanel>
-      <DashboardPanel heading="Monthly Premium vs Commission" section="monthly-commission" periodKey="monthly-commission" years={years} onDrillDown={drillDown} {...initialProps}>
+      <DashboardPanel heading="Monthly Premium vs Commission" section="monthly-commission" periodKey="monthly-commission" years={years} onDrillDown={drillDown}>
         {({ data }) => {
           const rows = (data?.monthly ?? []).map((row) => ({ ...row, label: monthLabel(row.month) }));
           return rows.length ? (
@@ -516,7 +497,7 @@ export default function HomePage() {
           ) : <EmptyChart />;
         }}
       </DashboardPanel>
-      <DashboardPanel heading="OD vs TP Commission" section="od-tp-commission" periodKey="od-tp-commission" years={years} onDrillDown={drillDown} {...initialProps}>
+      <DashboardPanel heading="OD vs TP Commission" section="od-tp-commission" periodKey="od-tp-commission" years={years} onDrillDown={drillDown}>
         {({ data }) => <Ranking rows={data?.odTpCommission ?? []} onSelect={() => {}} />}
       </DashboardPanel>
     </div>
@@ -524,7 +505,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-4">
-      <Overview commissionFirst={isCommissionEmployee} onDrillDown={drillDown} years={years} {...initialProps} />
+      <Overview commissionFirst={isCommissionEmployee} onDrillDown={drillDown} years={years} />
       {isCommissionEmployee && commissionDashboards}
       <div className="dashboard-grid-trend-company">
         <DashboardPanel
@@ -533,7 +514,6 @@ export default function HomePage() {
           periodKey="monthly"
           years={years}
           onDrillDown={drillDown}
-          {...initialProps}
         >
           {({ data }) => {
             const rows =
@@ -577,7 +557,6 @@ export default function HomePage() {
           periodKey="products"
           years={years}
           onDrillDown={drillDown}
-          {...initialProps}
         >
           {({ data, drillDown: open }) => {
             const rows = topProductsWithOthers(data?.productTypes ?? []);
@@ -628,7 +607,6 @@ export default function HomePage() {
           years={years}
           className="xl:col-span-2"
           onDrillDown={drillDown}
-          {...initialProps}
         >
           {({ data, drillDown: open }) => {
             const rows = companyChartRows(data?.insurers ?? []);
@@ -696,7 +674,6 @@ export default function HomePage() {
             periodKey="sources"
             years={years}
             onDrillDown={drillDown}
-            {...initialProps}
           >
             {({ data, drillDown: open }) => (
               <Ranking
@@ -711,7 +688,6 @@ export default function HomePage() {
             periodKey="offices"
             years={years}
             onDrillDown={drillDown}
-            {...initialProps}
           >
             {({ data, drillDown: open }) => (
               <Ranking
@@ -729,7 +705,6 @@ export default function HomePage() {
           periodKey="business-types"
           years={years}
           onDrillDown={drillDown}
-          {...initialProps}
         >
           {({ data, drillDown: open }) => (
             <Ranking
@@ -744,7 +719,6 @@ export default function HomePage() {
           periodKey="recent"
           years={years}
           onDrillDown={drillDown}
-          {...initialProps}
         >
           {({ data }) => (
             <RecentPolicies

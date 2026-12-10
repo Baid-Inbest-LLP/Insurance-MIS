@@ -117,7 +117,11 @@ export const useUpdateTransaction = () => {
     mutationFn: async ({ id, data }) => {
       await transactionsApi.update(id, data);
     },
-    onSuccess: () => invalidateTransactions(queryClient),
+    onSuccess: (_result, { id }) =>
+      Promise.all([
+        invalidateTransactions(queryClient),
+        queryClient.invalidateQueries({ queryKey: queryKeys.transaction(id) }),
+      ]),
   });
 };
 
