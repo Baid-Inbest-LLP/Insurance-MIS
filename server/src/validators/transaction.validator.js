@@ -36,6 +36,13 @@ export const date = (label) =>
 
 const optionalDate = (label) => z.preprocess(emptyToUndefined, date(label).optional());
 
+// Activity pagination uses an exact ISO timestamp plus an id as its cursor.
+// It is deliberately different from a policy date, which accepts only a day.
+const activityCursorDate = z
+  .string({ required_error: 'Activity cursor date is required' })
+  .datetime({ offset: true, message: 'Activity cursor date must be an ISO timestamp' })
+  .transform((value) => new Date(value));
+
 export const sourceSchema = z.enum(SOURCES, { message: `Source must be one of: ${SOURCES.join(', ')}` });
 
 const amount = (label) =>
@@ -228,7 +235,7 @@ export const transactionParamsSchema = z.object({ id: objectId('policy') }).stri
 
 export const policyActivityQuerySchema = z
   .object({
-    before: date('Activity cursor date').optional(),
+    before: activityCursorDate.optional(),
     beforeId: objectId('Activity cursor').optional(),
     limit: z.coerce.number().int().min(1).max(100).default(50),
   })

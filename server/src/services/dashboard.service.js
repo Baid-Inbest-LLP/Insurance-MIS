@@ -108,7 +108,7 @@ const dashboardDateRange = (filters) => {
   return { from, to, endExclusive };
 };
 
-const completeMonthlySeries = (monthly, { from, to }) => {
+const completeMonthlySeries = (monthly, { from, to }, { includeCommission = true } = {}) => {
   const byMonth = new Map(monthly.map((row) => [`${row._id.year}-${String(row._id.month).padStart(2, '0')}`, row]));
   const cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1));
   const lastMonth = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), 1));
@@ -119,7 +119,12 @@ const completeMonthlySeries = (monthly, { from, to }) => {
     const month = cursor.getUTCMonth() + 1;
     const key = `${year}-${String(month).padStart(2, '0')}`;
     const row = byMonth.get(key);
-    result.push({ month: key, policies: row?.policies ?? 0, premium: round(row?.premium), commission: round(row?.commission) });
+    result.push({
+      month: key,
+      policies: row?.policies ?? 0,
+      premium: round(row?.premium),
+      ...(includeCommission && { commission: round(row?.commission) }),
+    });
     cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
 
@@ -259,10 +264,19 @@ export const getDashboardSection = async ({ actor, filters }) => {
   if (section === 'monthly') {
     const monthly = await Transaction.aggregate([
       { $match: match },
-      { $group: { _id: { year: { $year: '$policyDate' }, month: { $month: '$policyDate' } }, policies: { $sum: 1 }, premium: { $sum: '$premium' }, commission: { $sum: COMMISSION_AMOUNT } } },
+      {
+        $group: {
+          _id: { year: { $year: '$policyDate' }, month: { $month: '$policyDate' } },
+          policies: { $sum: 1 },
+          premium: { $sum: '$premium' },
+          ...(includeCommission && { commission: { $sum: COMMISSION_AMOUNT } }),
+        },
+      },
       { $sort: { '_id.year': 1, '_id.month': 1 } },
     ]);
-    return withMeta({ monthly: completeMonthlySeries(monthly, dashboardDateRange(filters)) });
+    return withMeta({
+      monthly: completeMonthlySeries(monthly, dashboardDateRange(filters), { includeCommission }),
+    });
   }
 
   if (section === 'commission-status') {

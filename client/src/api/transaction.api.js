@@ -6,6 +6,7 @@ export const transactionsApi = {
 	getActivities: (id, params) => api.get(`/transactions/${id}/activity`, { params }),
   getAll: (params) => api.get('/transactions', { params }),
   getCommissionEntries: (params) => api.get('/transactions/commission-entries', { params }),
+  exportCommissionEntries: (params) => api.get('/transactions/commission-entries/export', { params, responseType: 'blob' }),
   updateCommissionWorkflow: (id, data) => api.put(`/transactions/${id}/commission-workflow`, data),
   correctPolicyAndCommission: (id, data) => api.put(`/transactions/${id}/correct-policy-commission`, data),
   // Needs its own content type (the JSON default would drop the file) and a longer timeout (the AI is slow).

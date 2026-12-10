@@ -3,6 +3,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import * as transactionService from "../services/transaction.service.js";
 import * as policyExtractionService from "../services/policyExtraction.service.js";
+import { buildBrandedWorkbook, sendWorkbook } from "../utils/excel.js";
 
 // Lists transactions the user can see, newest policy date first.
 export const listTransactions = asyncHandler(async (req, res) => {
@@ -93,6 +94,43 @@ export const listCommissionEntries = asyncHandler(async (req, res) => {
     filters: req.validated.query,
   });
   ApiResponse.paginated(res, items, pagination);
+});
+
+export const exportCommissionEntries = asyncHandler(async (req, res) => {
+  const tab = req.validated.query.tab;
+  const rows = await transactionService.exportCommissionEntries({
+    actor: req.user,
+    filters: req.validated.query,
+  });
+  const title = tab === "completed-entry" ? "Commission Entered Policies" : "Pending Commission Policies";
+  const workbook = buildBrandedWorkbook({
+    sheetName: tab === "completed-entry" ? "Commission Entered" : "Pending",
+    title,
+    meta: [
+      `Policy Date: ${req.validated.query.from?.toISOString().slice(0, 10) ?? "All"} to ${req.validated.query.to?.toISOString().slice(0, 10) ?? "Today"}`,
+    ],
+    columns: [
+      { header: "Policy No.", key: "policyNo", width: 24 },
+      { header: "Client", key: "clientName", width: 28 },
+      { header: "Added By", key: "addedBy", width: 22 },
+      { header: "Insurer", key: "insurer", width: 30 },
+      { header: "Policy Date", key: "policyDate", width: 16, type: "date" },
+      { header: "Premium", key: "premium", width: 18, type: "currency" },
+      { header: "Approval", key: "approval", width: 20 },
+      { header: "Commission Status", key: "commissionStatus", width: 20 },
+      { header: "Commission", key: "commission", width: 18, type: "currency" },
+    ],
+    rows: rows.map((row) => ({
+      ...row,
+      insurer: row.insurer?.name ?? "-",
+      approval: String(row.commissionWorkflow?.approvalStatus ?? "pending_approval").replaceAll("_", " "),
+      commissionStatus: row.commissionWorkflow?.entryStatus === "entered"
+        ? String(row.commissionWorkflow.paymentStatus ?? "pending_payment").replaceAll("_", " ")
+        : "Not entered",
+      commission: row.commission?.totalCommission ?? row.commission?.amount ?? 0,
+    })),
+  });
+  await sendWorkbook(res, workbook, tab === "completed-entry" ? "commission-entered.xlsx" : "pending-commission.xlsx");
 });
 
 export const updateCommissionWorkflow = asyncHandler(async (req, res) => {

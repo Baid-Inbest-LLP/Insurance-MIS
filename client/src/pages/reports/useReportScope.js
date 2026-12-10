@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMe } from '../../hooks/useAuth';
 import { useTransactionOptions } from '../../hooks/useTransactions';
@@ -57,8 +57,27 @@ export default function useReportScope({ allTypes = false, onChange } = {}) {
   // department so the filter cannot broaden their scope.
   const employeeRole = [ROLES.EMP_PREMIUM, ROLES.EMP_COMMISSION].includes(user?.role);
   const allowAllTypes = allTypes && !employeeRole;
+  const hasInvalidDepartment =
+    Boolean(department) &&
+    Boolean(base) &&
+    departments.length > 0 &&
+    !departments.some((item) => item._id === department);
   const selected =
-    departments.find((item) => item._id === department) ?? (allowAllTypes && departments.length > 1 ? undefined : departments[0]);
+    (hasInvalidDepartment ? departments[0] : departments.find((item) => item._id === department)) ??
+    (allowAllTypes && departments.length > 1 ? undefined : departments[0]);
+
+  // A stale shared link must never turn into an implicit All Types report.
+  // Replace it with a permitted department before a report query is enabled,
+  // and clear filters whose ids are meaningful only within the old department.
+  useEffect(() => {
+    if (!hasInvalidDepartment || !selected?._id) return;
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set('department', selected._id);
+      DEPARTMENT_FILTERS.forEach((key) => next.delete(key));
+      return next;
+    }, { replace: true });
+  }, [hasInvalidDepartment, selected?._id, setSearchParams]);
   const {
     data: lookups,
     isLoading: isDepartmentLookupLoading,
@@ -77,7 +96,7 @@ export default function useReportScope({ allTypes = false, onChange } = {}) {
     user,
     allTypes: allowAllTypes,
     hideTypeFilter: employeeRole,
-    ready: Boolean(base) && departmentOptionsReady,
+    ready: Boolean(base) && departmentOptionsReady && !hasInvalidDepartment,
     loading: isBaseLoading,
     isError: isLookupError || (Boolean(selected) && isDepartmentLookupError),
     error: lookupError ?? departmentLookupError,

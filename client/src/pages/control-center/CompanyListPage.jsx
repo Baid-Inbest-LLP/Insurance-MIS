@@ -32,7 +32,7 @@ export default function CompanyListPage() {
 		deleteCompany.mutate(confirmDelete.id, {
 			onSuccess: () =>
 				notifications.show({
-					message: "Company deleted",
+					message: "Company archived",
 					color: "green",
 				}),
 			onError: (err) =>
@@ -317,9 +317,9 @@ export default function CompanyListPage() {
 
 			<ConfirmModal
 				open={!!confirmDelete}
-				title="Delete Company"
-				message={`Are you sure you want to delete "${confirmDelete?.name}"? This cannot be undone.`}
-				confirmLabel="Delete"
+				title="Archive Company"
+				message={`Archive "${confirmDelete?.name}"? It will no longer be available for new policies, while existing policy history remains intact.`}
+				confirmLabel="Archive"
 				variant="danger"
 				onConfirm={handleDelete}
 				onCancel={cancelDelete}

@@ -17,6 +17,7 @@ import { ROUTES } from "../../constants";
 import { isHod, isStaffRole } from "../../constants/roles";
 import { formatCurrency, formatDate } from "../../utils/format";
 import { getApiErrorMessage } from "../../lib/queryClient";
+import { transactionsApi } from "../../api/transaction.api";
 import ControlCenterToolbar from "../control-center/ControlCenterToolbar";
 import DataTable from "../../components/common/DataTable";
 import FormModal from "../../components/common/form/FormModal";
@@ -30,6 +31,7 @@ import ReportFilters from "../reports/ReportFilters";
 import useReportScope from "../reports/useReportScope";
 import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
+import { downloadBlobResponse } from "../../utils/download";
 
 const TABS = [
   ["pending-entry", "Pending"],
@@ -392,6 +394,63 @@ export default function CommissionEntryPage() {
   const scope = useReportScope({ allTypes: true });
   const scopeSignature = JSON.stringify(scope.params);
   const previousScopeSignature = useRef(scopeSignature);
+  const hasActiveFilters = Boolean(
+    urlSearch ||
+      approvalStatus ||
+      commissionStatus ||
+      Object.values(scope.filters).some(Boolean) ||
+      searchParams.has("from") ||
+      searchParams.has("to"),
+  );
+
+  // Filters are intentionally kept in the URL so Back/Forward and shared
+  // links retain their state. Give users one reliable recovery path when a
+  // previously saved combination no longer matches any commission entries.
+  // The department is deliberately retained, so this cannot broaden access.
+  const clearFilters = useCallback(() => {
+    setSearch("");
+    updateQueueParams(
+      {
+        search: "",
+        approvalStatus: "",
+        commissionStatus: "",
+        branch: "",
+        lob: "",
+        insurer: "",
+        businessType: "",
+        groupName: "",
+        bqp: "",
+        agent: "",
+        source: "",
+        productType: "",
+        from: "",
+        to: "",
+        page: "",
+      },
+      { replace: true },
+    );
+  }, [updateQueueParams]);
+
+  const [isExporting, setIsExporting] = useState(false);
+  const downloadCommissionExcel = async () => {
+    try {
+      setIsExporting(true);
+      const response = await transactionsApi.exportCommissionEntries({
+        tab,
+        ...(approvalStatus && { approvalStatus }),
+        ...(commissionStatus && { commissionStatus }),
+        ...scope.params,
+      });
+      downloadBlobResponse(response, tab === "completed-entry" ? "commission-entered.xlsx" : "pending-commission.xlsx");
+    } catch (error) {
+      notifications.show({
+        message: getApiErrorMessage(error, "Could not download the Excel report"),
+        color: "red",
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   useEffect(() => {
     setSearch(urlSearch);
@@ -596,8 +655,17 @@ export default function CommissionEntryPage() {
             ))}
           </select>
         )}
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="btn-secondary whitespace-nowrap"
+            onClick={clearFilters}
+          >
+            Clear filters
+          </button>
+        )}
       </ReportFilters>
-      <div className="card p-3 flex flex-wrap gap-2">
+      <div className="card p-3 flex flex-wrap items-center gap-2">
         {TABS.map(([value, label]) => {
           const count =
             value === "pending-entry"
@@ -621,6 +689,14 @@ export default function CommissionEntryPage() {
             </button>
           );
         })}
+        <button
+            type="button"
+            className="btn-secondary ml-auto"
+            onClick={downloadCommissionExcel}
+            disabled={!scope.ready || isExporting}
+          >
+            {isExporting ? "Preparing Excel..." : "Download Excel"}
+        </button>
       </div>
       <DataTable
         columns={columns}
@@ -639,14 +715,18 @@ export default function CommissionEntryPage() {
               )
             : isError
               ? getApiErrorMessage(error, "Please try again")
-              : "There are no policies in this stage."
+              : hasActiveFilters
+                ? "No policies match the active filters. Clear them to show all policies in this stage."
+                : "There are no policies in this stage."
         }
         emptyAction={
           scope.isError
             ? { label: "Try again", onClick: scope.refetch }
             : isError
               ? { label: "Try again", onClick: refetch }
-              : undefined
+              : hasActiveFilters
+                ? { label: "Clear filters", onClick: clearFilters }
+                : undefined
         }
         pagination={
           data?.pagination && {

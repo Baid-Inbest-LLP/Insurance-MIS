@@ -58,6 +58,8 @@ const assertActiveLocationCity = async (cityId) => {
     throw ApiError.badRequest("A valid city is required for each branch");
 };
 
+const branchLabelKey = (label) => String(label || "").trim().toLocaleLowerCase();
+
 const syncBranches = async (companyId, branches = []) => {
   if (!branches.length) {
     throw ApiError.badRequest("At least one branch is required");
@@ -68,11 +70,16 @@ const syncBranches = async (companyId, branches = []) => {
   );
 
   const existing = await Branch.find({ company: companyId })
-    .select("_id")
+    .select("_id label isActive")
     .lean();
   const incomingIds = new Set(
     branches.filter((l) => l._id).map((l) => String(l._id)),
   );
+  const existingById = new Set(existing.map((branch) => String(branch._id)));
+  if ([...incomingIds].some((id) => !existingById.has(id))) {
+    throw ApiError.badRequest("A branch being updated does not belong to this company");
+  }
+
   const remainingCount =
     existing.filter((l) => incomingIds.has(String(l._id))).length +
     branches.filter((l) => !l._id).length;
@@ -81,11 +88,17 @@ const syncBranches = async (companyId, branches = []) => {
     throw ApiError.badRequest("Company must have at least one branch");
   }
 
-  const idsToDelete = existing
+  const idsToArchive = existing
+    .filter((branch) => branch.isActive)
     .filter((l) => !incomingIds.has(String(l._id)))
     .map((l) => l._id);
-  if (idsToDelete.length) {
-    await Branch.deleteMany({ _id: { $in: idsToDelete } });
+  if (idsToArchive.length) {
+    // Preserve branches referenced by historical policies. Archived branches
+    // disappear from new-entry lookups but continue to populate old records.
+    await Branch.updateMany(
+      { _id: { $in: idsToArchive } },
+      { $set: { isActive: false, isDefault: false } },
+    );
   }
 
   const firstDefaultIndex = branches.findIndex((l) => l.isDefault);
@@ -97,6 +110,11 @@ const syncBranches = async (companyId, branches = []) => {
 
   const updates = [];
   const creates = [];
+  const archivedByLabel = new Map(
+    existing
+      .filter((branch) => !branch.isActive)
+      .map((branch) => [branchLabelKey(branch.label), branch]),
+  );
   for (const branch of normalizedBranches) {
     const payload = {
       company: companyId,
@@ -112,9 +130,13 @@ const syncBranches = async (companyId, branches = []) => {
       isActive: true,
     };
 
-    if (branch._id) {
+    const archivedMatch = !branch._id && archivedByLabel.get(branchLabelKey(payload.label));
+    if (branch._id || archivedMatch) {
       updates.push(
-        Branch.findByIdAndUpdate(branch._id, payload, {
+        Branch.findOneAndUpdate({
+          _id: branch._id || archivedMatch._id,
+          company: companyId,
+        }, payload, {
           runValidators: true,
         }),
       );
@@ -230,7 +252,17 @@ export const deleteCompany = asyncHandler(async (req, res) => {
   const company = await Company.findById(req.params.id);
   if (!company) throw ApiError.notFound("Company not found");
 
-  await Branch.deleteMany({ company: company._id });
-  await Company.findByIdAndDelete(company._id);
-  ApiResponse.success(res, null, "Company deleted successfully");
+  // Companies and branches are referenced by historical policies. Archive
+  // both records instead of deleting them so older lists, details and reports
+  // retain their original office/company context.
+  company.isActive = false;
+  company.isReportingEntity = false;
+  await Promise.all([
+    company.save(),
+    Branch.updateMany(
+      { company: company._id },
+      { $set: { isActive: false, isDefault: false } },
+    ),
+  ]);
+  ApiResponse.success(res, null, "Company archived successfully");
 });

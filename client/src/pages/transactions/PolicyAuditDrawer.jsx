@@ -35,7 +35,7 @@ const COMMISSION_FIELDS = [
   ['tpCommissionPercent', 'TP commission (%)', 'percent'],
   ['totalCommissionPercent', 'Total commission (%)', 'percent'],
   ['amount', 'Commission amount', 'currency'],
-  ['percentage', 'Commission (%)', 'percent'],
+  ['percent', 'Commission (%)', 'percent'],
 ];
 
 const sameValue = (left, right) => String(left ?? '') === String(right ?? '');

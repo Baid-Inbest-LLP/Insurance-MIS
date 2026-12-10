@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import {
 	Agent,
 	Branch,
@@ -94,7 +95,7 @@ const AUDIT_FIELD_LABELS = {
 	receivedDate: "Payment received date", commission: "Commission",
 	odCommission: "OD commission", tpCommission: "TP commission", totalCommission: "Total commission",
 	odCommissionPercent: "OD commission (%)", tpCommissionPercent: "TP commission (%)",
-	totalCommissionPercent: "Total commission (%)", amount: "Commission amount", percentage: "Commission (%)",
+	totalCommissionPercent: "Total commission (%)", amount: "Commission amount", percent: "Commission (%)",
 };
 
 const auditValue = (value) => {
@@ -166,7 +167,26 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob groupName bqp source premium createdBy commission commissionWorkflow";
+	"kind department branch policyDate policyNo clientName insurer businessType lob groupName bqp source premium createdBy";
+const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
+const COMMISSION_LIST_PROJECTION = {
+	kind: 1,
+	department: 1,
+	branch: 1,
+	policyDate: 1,
+	policyNo: 1,
+	clientName: 1,
+	insurer: 1,
+	businessType: 1,
+	lob: 1,
+	groupName: 1,
+	bqp: 1,
+	source: 1,
+	premium: 1,
+	createdBy: 1,
+	commission: 1,
+	commissionWorkflow: 1,
+};
 const LIST_POPULATE = [
 	{ path: "branch", select: "label" },
 	{ path: "createdBy", select: "name" },
@@ -343,25 +363,37 @@ const toTransactionDto = (transaction, names) => {
 		dto[field] = masterItem(transaction, field, names, transaction.department._id);
 
 	dto.agent = agent ? { _id: agent._id, name: agent.name } : null;
-	dto.branch = { _id: branch._id, code: branch.label };
+	// A historical policy must remain viewable even if a branch was removed by
+	// an older deployment before branch archival was introduced.
+	dto.branch = branch
+		? { _id: branch._id, code: branch.label }
+		: { _id: null, code: "Archived branch" };
 	dto.commissionWorkflow = legacyWorkflow(transaction);
 	return dto;
 };
 
 // A table row keeps the creator id for permission checks and adds the creator's
 // display name separately for the policy/commission list columns.
-const toListItem = ({ branch, createdBy, ...transaction }, names) => ({
-	...transaction,
-	createdBy: createdBy?._id ?? createdBy,
-	addedBy: createdBy?.name ?? "-",
-	branch: { _id: branch._id, code: branch.label },
-	insurer: masterItem(transaction, "insurer", names, transaction.department),
-	businessType: masterItem(transaction, "businessType", names, transaction.department),
-	lob: masterItem(transaction, "lob", names, transaction.department),
-	groupName: masterItem(transaction, "groupName", names, transaction.department),
-	bqp: masterItem(transaction, "bqp", names, transaction.department),
-	commissionWorkflow: legacyWorkflow(transaction),
-});
+const toListItem = ({ branch, createdBy, commission, commissionWorkflow, ...transaction }, names, { includeCommission = true } = {}) => {
+	const item = {
+		...transaction,
+		createdBy: createdBy?._id ?? createdBy,
+		addedBy: createdBy?.name ?? "-",
+		branch: branch
+			? { _id: branch._id, code: branch.label }
+			: { _id: null, code: "Archived branch" },
+		insurer: masterItem(transaction, "insurer", names, transaction.department),
+		businessType: masterItem(transaction, "businessType", names, transaction.department),
+		lob: masterItem(transaction, "lob", names, transaction.department),
+		groupName: masterItem(transaction, "groupName", names, transaction.department),
+		bqp: masterItem(transaction, "bqp", names, transaction.department),
+	};
+	if (includeCommission) {
+		item.commission = commission;
+		item.commissionWorkflow = legacyWorkflow({ ...transaction, commission, commissionWorkflow });
+	}
+	return item;
+};
 
 // `transactions` are plain records; the references named in `populate` are filled in
 // while the master item names load.
@@ -378,6 +410,7 @@ const hydrate = async (transactions, { populate, toDto }) => {
 // Staff only see their own departments; admin and superadmin see all.
 export const listTransactions = async ({ actor, filters }) => {
 	const { page, limit, search, from, to, kind, department } = filters;
+	const includeCommission = canViewCommission(actor);
 	const query = { deletedAt: null };
 	// Query dates are midnight UTC. Use the following midnight as an exclusive
 	// upper bound so the selected "to" date includes every policy on that day.
@@ -418,7 +451,7 @@ export const listTransactions = async ({ actor, filters }) => {
 	const [total, transactions] = await Promise.all([
 		Transaction.countDocuments(query),
 		Transaction.find(query)
-			.select(LIST_FIELDS)
+			.select(includeCommission ? COMMISSION_LIST_FIELDS : LIST_FIELDS)
 			.sort({ policyDate: -1, _id: -1 })
 			.skip((page - 1) * limit)
 			.limit(limit)
@@ -426,7 +459,10 @@ export const listTransactions = async ({ actor, filters }) => {
 	]);
 
 	return {
-		items: await hydrate(transactions, { populate: LIST_POPULATE, toDto: toListItem }),
+		items: await hydrate(transactions, {
+			populate: LIST_POPULATE,
+			toDto: (transaction, names) => toListItem(transaction, names, { includeCommission }),
+		}),
 		pagination: { page, pages: Math.ceil(total / limit) || 1, total, limit },
 	};
 };
@@ -617,16 +653,52 @@ const commissionTabQuery = (tab) => {
 	};
 };
 
-const commissionQueuePriority = (transaction, tab) => {
-	const workflow = transaction.commissionWorkflow;
+const commissionQueuePriorityExpression = (tab) => {
 	if (tab === "pending-entry") {
-		if (workflow.approvalStatus === "approved" && workflow.entryStatus === "not_entered") return 0;
-		if (workflow.approvalStatus === "pending_approval") return 1;
-		return 2;
+		return {
+			$switch: {
+				branches: [
+					{
+						case: {
+							$and: [
+								{ $eq: ["$commissionWorkflow.approvalStatus", "approved"] },
+								{ $eq: ["$commissionWorkflow.entryStatus", "not_entered"] },
+							],
+						},
+						then: 0,
+					},
+					// Missing workflow documents are the legacy equivalent of insurer
+					// approval pending when they do not yet contain commission.
+					{
+						case: { $eq: [{ $ifNull: ["$commissionWorkflow.approvalStatus", "pending_approval"] }, "pending_approval"] },
+						then: 1,
+					},
+				],
+				default: 2,
+			},
+		};
 	}
-	if (workflow.paymentStatus === "pending_payment") return 0;
-	if (workflow.paymentStatus === "received") return 1;
-	return 2;
+
+	return {
+		$switch: {
+			branches: [
+				{
+					case: {
+						$in: [
+							{ $ifNull: ["$commissionWorkflow.paymentStatus", "$commission.status"] },
+							["pending_payment", "pending"],
+						],
+					},
+					then: 0,
+				},
+				{
+					case: { $eq: [{ $ifNull: ["$commissionWorkflow.paymentStatus", "$commission.status"] }, "received"] },
+					then: 1,
+				},
+			],
+			default: 2,
+		},
+	};
 };
 
 // A department-scoped queue for commission staff. It intentionally does not
@@ -635,6 +707,11 @@ const commissionQueuePriority = (transaction, tab) => {
 export const listCommissionEntries = async ({ actor, filters }) => {
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
 	const { page, limit, search, from, to, kind, department, approvalStatus, commissionStatus } = filters;
+	// `find`/`countDocuments` cast validated string ids using the model schema,
+	// whereas aggregation `$match` does not. The commission queue uses an
+	// aggregation to sort its workflow priority, so convert every id filter
+	// before sharing this query with both code paths.
+	const objectId = (value) => new mongoose.Types.ObjectId(value);
 	const baseQuery = { deletedAt: null };
 	const appendAnd = (condition) => {
 		baseQuery.$and = [...(baseQuery.$and ?? []), condition];
@@ -645,11 +722,11 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 	if (endExclusive) endExclusive.setUTCDate(endExclusive.getUTCDate() + 1);
 	if (isStaffRole(actor.role)) {
 		if (department) assertCanWorkIn(actor, department);
-		baseQuery.department = department ?? { $in: actor.departments };
-	} else if (department) baseQuery.department = department;
+		baseQuery.department = department ? objectId(department) : { $in: actor.departments };
+	} else if (department) baseQuery.department = objectId(department);
 	if (kind) baseQuery.kind = kind;
 	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
-		if (filters[field]) baseQuery[field] = filters[field];
+		if (filters[field]) baseQuery[field] = field === "source" ? filters[field] : objectId(filters[field]);
 	if (approvalStatus) {
 		const legacyApproval = approvalStatus === "pending_approval"
 			? { commissionWorkflow: { $exists: false }, commission: { $exists: false } }
@@ -700,21 +777,18 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 		Transaction.countDocuments(query),
 		Transaction.countDocuments(queueQuery("pending-entry")),
 		Transaction.countDocuments(queueQuery("completed-entry")),
-		// Keep this on the normal Mongoose query path. Apart from being simpler to
-		// populate, it works consistently with older MongoDB deployments used by
-		// some installations. The workflow statuses remain filterable through the
-		// query above; the table itself stays in the familiar newest-policy order.
-		Transaction.find(query)
-			.select(LIST_FIELDS)
-			.sort({ policyDate: -1, _id: -1 })
-			.skip((page - 1) * limit)
-			.limit(limit)
-			.lean(),
+		// Calculate queue priority before skip/limit. Sorting only the fetched
+		// page lets an old approved policy be hidden behind newer pending rows.
+		Transaction.aggregate([
+			{ $match: query },
+			{ $addFields: { __commissionQueuePriority: commissionQueuePriorityExpression(filters.tab) } },
+			{ $sort: { __commissionQueuePriority: 1, policyDate: -1, _id: -1 } },
+			{ $skip: (page - 1) * limit },
+			{ $limit: limit },
+			{ $project: COMMISSION_LIST_PROJECTION },
+		]),
 	]);
 	const items = await hydrate(transactions, { populate: LIST_POPULATE, toDto: toListItem });
-	// The database keeps pagination in policy-date order. Reorder the current
-	// page by workflow urgency without relying on aggregation-only operators.
-	items.sort((left, right) => commissionQueuePriority(left, filters.tab) - commissionQueuePriority(right, filters.tab));
 	return {
 		items,
 		pagination: {
@@ -725,6 +799,16 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 			tabCounts: { pending: pendingCount, completed: completedCount },
 		},
 	};
+};
+
+// Exports use the same visibility, workflow and filter rules as the queue,
+// but are not limited to the currently visible table page.
+export const exportCommissionEntries = async ({ actor, filters }) => {
+	const { items } = await listCommissionEntries({
+		actor,
+		filters: { ...filters, page: 1, limit: 10000 },
+	});
+	return items;
 };
 
 const isWorkflowCorrector = (actor) => !isStaffRole(actor.role) || isHod(actor.role);
@@ -752,7 +836,7 @@ const workflowAuditChanges = (before, after, beforeCommission, afterCommission) 
 		[
 			"odCommission", "tpCommission", "totalCommission",
 			"odCommissionPercent", "tpCommissionPercent", "totalCommissionPercent",
-			"amount", "percentage",
+			"amount", "percent",
 		],
 	));
 	return changes;

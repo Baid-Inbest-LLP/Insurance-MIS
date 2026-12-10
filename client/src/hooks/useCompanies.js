@@ -12,9 +12,13 @@ export const useCompanies = (params) =>
     placeholderData: keepPreviousData,
   });
 
-const invalidateCompanyData = (queryClient) => {
-  queryClient.invalidateQueries({ queryKey: ['companies'] });
-};
+const invalidateCompanyData = (queryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['companies'] }),
+    // Company edits can add, archive, or reactivate branches used by policy
+    // forms and report filters.
+    queryClient.invalidateQueries({ queryKey: ['masters', 'lookups'] }),
+  ]);
 
 export const useCreateCompany = () => {
   const queryClient = useQueryClient();

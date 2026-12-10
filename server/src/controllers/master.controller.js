@@ -34,7 +34,22 @@ const crud = (Model, name) => ({
   }),
 });
 
-export const branchController = crud(Branch, "Branch");
+const branchCrud = crud(Branch, "Branch");
+
+// Branches are referenced by historical policies. Archive them instead of
+// deleting the document so policy lists/details can always resolve the office.
+export const branchController = {
+  ...branchCrud,
+  remove: asyncHandler(async (req, res) => {
+    const branch = await Branch.findByIdAndUpdate(
+      req.params.id,
+      { isActive: false, isDefault: false },
+      { new: true, runValidators: true },
+    );
+    if (!branch) throw ApiError.notFound("Branch not found");
+    ApiResponse.success(res, null, "Branch archived");
+  }),
+};
 
 // Every active city, used by the branch form.
 export const getLocationCities = asyncHandler(async (_req, res) => {

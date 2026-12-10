@@ -33,6 +33,11 @@ router.post(
 );
 
 router.get(
+	"/commission-entries/export",
+	validate(commissionEntryQuerySchema, "query"),
+	transactions.exportCommissionEntries,
+);
+router.get(
 	"/commission-entries",
 	validate(commissionEntryQuerySchema, "query"),
 	transactions.listCommissionEntries,
