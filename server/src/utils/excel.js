@@ -70,7 +70,8 @@ const getImageSource = (logo) => {
         : null;
 };
 
-const columnWidthPixels = (width) => Math.floor((Number(width) || 8.43) * 7 + 5);
+const columnWidthPixels = (width) =>
+  Math.floor((Number(width) || 8.43) * 7 + 5);
 
 const sheetWidthPixels = (worksheet, columnCount) => {
   let width = 0;
@@ -86,7 +87,9 @@ const pixelToNativeColumn = (worksheet, columnCount, absolutePixels) => {
     if (absolutePixels <= consumed + width) {
       return {
         nativeCol: index - 1,
-        nativeColOff: Math.round(Math.max(0, absolutePixels - consumed) * EMU_PER_PIXEL),
+        nativeColOff: Math.round(
+          Math.max(0, absolutePixels - consumed) * EMU_PER_PIXEL,
+        ),
       };
     }
     consumed += width;
@@ -97,11 +100,14 @@ const pixelToNativeColumn = (worksheet, columnCount, absolutePixels) => {
 const pixelToNativeRow = (worksheet, rowCount, absolutePixels) => {
   let consumed = 0;
   for (let index = 1; index <= rowCount; index += 1) {
-    const height = (Number(worksheet.getRow(index).height) || 15) * PIXELS_PER_POINT;
+    const height =
+      (Number(worksheet.getRow(index).height) || 15) * PIXELS_PER_POINT;
     if (absolutePixels <= consumed + height) {
       return {
         nativeRow: index - 1,
-        nativeRowOff: Math.round(Math.max(0, absolutePixels - consumed) * EMU_PER_PIXEL),
+        nativeRowOff: Math.round(
+          Math.max(0, absolutePixels - consumed) * EMU_PER_PIXEL,
+        ),
       };
     }
     consumed += height;
@@ -115,14 +121,17 @@ const addHeaderLogo = ({ workbook, worksheet, logo, columnCount, align }) => {
   const requestedWidth = logo.width || 62;
   const requestedHeight = logo.height || 62;
   const totalWidth = sheetWidthPixels(worksheet, columnCount);
-  const totalHeight = Array.from({ length: HEADER_BAND_ROW_COUNT }, (_, index) =>
-    (Number(worksheet.getRow(index + 1).height) || 15) * PIXELS_PER_POINT,
+  const totalHeight = Array.from(
+    { length: HEADER_BAND_ROW_COUNT },
+    (_, index) =>
+      (Number(worksheet.getRow(index + 1).height) || 15) * PIXELS_PER_POINT,
   ).reduce((total, height) => total + height, 0);
   const width = Math.min(requestedWidth, Math.max(totalWidth - 8, 1));
   const height = Math.round(requestedHeight * (width / requestedWidth));
-  const horizontalOffset = align === "right"
-    ? Math.max(totalWidth - width, 0)
-    : Math.max((totalWidth - width) / 2, 0);
+  const horizontalOffset =
+    align === "right"
+      ? Math.max(totalWidth - width, 0)
+      : Math.max((totalWidth - width) / 2, 0);
   const verticalOffset = Math.max((totalHeight - height) / 2, 0);
   const imageId = workbook.addImage(source);
   worksheet.addImage(imageId, {
@@ -157,19 +166,41 @@ const addCompanyInfoBlock = ({ worksheet, companyInfo, theme, leftEnd }) => {
   worksheet.mergeCells(1, 1, 1, leftEnd);
   const codeCell = worksheet.getCell(1, 1);
   codeCell.value = code;
-  codeCell.font = { name: theme.fontName, size: 20, bold: true, color: { argb: "FF00A5DF" } };
-  codeCell.alignment = { horizontal: "left", vertical: "middle", wrapText: false };
+  codeCell.font = {
+    name: theme.fontName,
+    size: 20,
+    bold: true,
+    color: { argb: "FF00A5DF" },
+  };
+  codeCell.alignment = {
+    horizontal: "left",
+    vertical: "middle",
+    wrapText: false,
+  };
 
   worksheet.mergeCells(2, 1, 3, leftEnd);
   const detailsCell = worksheet.getCell(2, 1);
   detailsCell.value = [
     companyInfo.name,
     companyInfo.cinOrLlp ? `CIN :- ${companyInfo.cinOrLlp}` : "",
-    companyInfo.registrationNumber ? `REG No :- ${companyInfo.registrationNumber}` : "",
+    companyInfo.registrationNumber
+      ? `REG No :- ${companyInfo.registrationNumber}`
+      : "",
     companyInfo.gst ? `GST No :- ${companyInfo.gst}` : "",
-  ].filter(Boolean).join("\n");
-  detailsCell.font = { name: theme.fontName, size: 8, bold: true, color: { argb: "FF000000" } };
-  detailsCell.alignment = { horizontal: "left", vertical: "top", wrapText: true };
+  ]
+    .filter(Boolean)
+    .join("\n");
+  detailsCell.font = {
+    name: theme.fontName,
+    size: 8,
+    bold: true,
+    color: { argb: "FF000000" },
+  };
+  detailsCell.alignment = {
+    horizontal: "left",
+    vertical: "top",
+    wrapText: true,
+  };
 };
 
 // Branding is optional. Each logo can be supplied as a PNG/JPEG buffer, base64 value
@@ -189,9 +220,8 @@ const addReportHeader = ({
   let row = HEADER_BAND_ROW_COUNT + 1;
   // Keep the legal entity block readable even in the narrowest summary
   // exports, while reserving the middle and right header area for logos.
-  const leftEnd = columnCount >= 5
-    ? Math.max(2, Math.floor(columnCount / 3))
-    : 1;
+  const leftEnd =
+    columnCount >= 5 ? Math.max(2, Math.floor(columnCount / 3)) : 1;
 
   // The logo band is independent of title/date/table rows. This is the same
   // stable three-row layout used by HRMS, so a wider report cannot push a logo
@@ -208,7 +238,12 @@ const addReportHeader = ({
       font: { name: theme.fontName, ...theme.subtitle },
     });
   }
-  addCompanyInfoBlock({ worksheet, companyInfo: brand.companyInfo, theme, leftEnd });
+  addCompanyInfoBlock({
+    worksheet,
+    companyInfo: brand.companyInfo,
+    theme,
+    leftEnd,
+  });
   addHeaderLogo({
     workbook,
     worksheet,
@@ -272,7 +307,11 @@ const addReportHeader = ({
   return row + 1;
 };
 
-const applyWorkbookPageLayout = (worksheet, headerRowNumber, { orientation = "landscape" } = {}) => {
+const applyWorkbookPageLayout = (
+  worksheet,
+  headerRowNumber,
+  { orientation = "landscape" } = {},
+) => {
   // The report table supplies its own borders. Hide worksheet gridlines so
   // Excel does not draw a stray horizontal line through the blank header area.
   worksheet.views = [{ showGridLines: false }];
@@ -283,7 +322,14 @@ const applyWorkbookPageLayout = (worksheet, headerRowNumber, { orientation = "la
     fitToWidth: 1,
     fitToHeight: 0,
     horizontalCentered: true,
-    margins: { left: 0.25, right: 0.25, top: 0.35, bottom: 0.35, header: 0.15, footer: 0.15 },
+    margins: {
+      left: 0.25,
+      right: 0.25,
+      top: 0.35,
+      bottom: 0.35,
+      header: 0.15,
+      footer: 0.15,
+    },
   };
   worksheet.pageSetup.printTitlesRow = `1:${headerRowNumber}`;
   worksheet.headerFooter = {
@@ -404,7 +450,9 @@ export const buildBrandedWorkbook = ({
     });
   }
 
-  worksheet.views = [{ showGridLines: false, state: "frozen", ySplit: headerRowNumber }];
+  worksheet.views = [
+    { showGridLines: false, state: "frozen", ySplit: headerRowNumber },
+  ];
   return workbook;
 };
 
@@ -461,17 +509,34 @@ export const buildAgentClientWiseWorkbook = ({
     theme,
     headerColumnCount: columns.length,
   });
-  applyWorkbookPageLayout(worksheet, headerRowNumber, { orientation: "portrait" });
-  worksheet.views = [{ showGridLines: false, state: "frozen", ySplit: headerRowNumber }];
+  applyWorkbookPageLayout(worksheet, headerRowNumber, {
+    orientation: "portrait",
+  });
+  worksheet.views = [
+    { showGridLines: false, state: "frozen", ySplit: headerRowNumber },
+  ];
 
   const tableHeader = worksheet.getRow(headerRowNumber);
   tableHeader.height = 27;
   columns.forEach((column, index) => {
     const cell = tableHeader.getCell(index + 1);
     cell.value = column.header;
-    cell.font = { name: theme.fontName, size: 10, bold: true, color: theme.header.color };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.headerFill } };
-    cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    cell.font = {
+      name: theme.fontName,
+      size: 10,
+      bold: true,
+      color: theme.header.color,
+    };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: theme.headerFill },
+    };
+    cell.alignment = {
+      horizontal: "center",
+      vertical: "middle",
+      wrapText: true,
+    };
     cell.border = reportBorder();
   });
 
@@ -493,14 +558,28 @@ export const buildAgentClientWiseWorkbook = ({
 
   const moneyFormat = "[$\u20B9-en-IN]#,##0.00";
   let rowNumber = headerRowNumber + 1;
-  const writeCells = (row, values, { fill, bold = false, fontSize = 9 } = {}) => {
+  const writeCells = (
+    row,
+    values,
+    { fill, bold = false, fontSize = 9 } = {},
+  ) => {
     const excelRow = worksheet.getRow(row);
     excelRow.height = 17;
     values.forEach((value, index) => {
       const cell = excelRow.getCell(index + 1);
       cell.value = value;
-      cell.font = { name: theme.fontName, size: fontSize, bold, color: { argb: "FF111111" } };
-      if (fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: fill } };
+      cell.font = {
+        name: theme.fontName,
+        size: fontSize,
+        bold,
+        color: { argb: "FF111111" },
+      };
+      if (fill)
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: fill },
+        };
       cell.border = reportBorder();
       cell.alignment = {
         horizontal: index === 5 || index === 6 ? "right" : "left",
@@ -508,7 +587,10 @@ export const buildAgentClientWiseWorkbook = ({
         wrapText: index < 5,
       };
     });
-    excelRow.getCell(6).alignment = { horizontal: "center", vertical: "middle" };
+    excelRow.getCell(6).alignment = {
+      horizontal: "center",
+      vertical: "middle",
+    };
     excelRow.getCell(7).numFmt = moneyFormat;
   };
   const verticalMerge = (column, firstRow, lastRow, value) => {
@@ -529,14 +611,37 @@ export const buildAgentClientWiseWorkbook = ({
         for (const [agent, clients] of agents) {
           const agentStart = rowNumber;
           clients.forEach((client) => {
-            writeCells(rowNumber, [null, null, null, null, client.clientName || "-", client.policies || 0, Number(client.premium || 0)]);
+            writeCells(rowNumber, [
+              null,
+              null,
+              null,
+              null,
+              client.clientName || "-",
+              client.policies || 0,
+              Number(client.premium || 0),
+            ]);
             rowNumber += 1;
           });
           const agentTotal = clients.reduce(
-            (total, client) => ({ policies: total.policies + Number(client.policies || 0), premium: total.premium + Number(client.premium || 0) }),
+            (total, client) => ({
+              policies: total.policies + Number(client.policies || 0),
+              premium: total.premium + Number(client.premium || 0),
+            }),
             { policies: 0, premium: 0 },
           );
-          writeCells(rowNumber, [null, null, null, "TOTAL", null, agentTotal.policies, agentTotal.premium], { fill: "FFEAF3F8", bold: true });
+          writeCells(
+            rowNumber,
+            [
+              null,
+              null,
+              null,
+              "TOTAL",
+              null,
+              agentTotal.policies,
+              agentTotal.premium,
+            ],
+            { fill: "FFEAF3F8", bold: true },
+          );
           verticalMerge(4, agentStart, rowNumber - 1, agent);
           referenceRows.push(...clients);
           officeRows.push(...clients);
@@ -544,27 +649,72 @@ export const buildAgentClientWiseWorkbook = ({
           rowNumber += 1;
         }
         const referenceTotal = referenceRows.reduce(
-          (total, client) => ({ policies: total.policies + Number(client.policies || 0), premium: total.premium + Number(client.premium || 0) }),
+          (total, client) => ({
+            policies: total.policies + Number(client.policies || 0),
+            premium: total.premium + Number(client.premium || 0),
+          }),
           { policies: 0, premium: 0 },
         );
-        writeCells(rowNumber, [null, null, "REFERENCE TOTAL", null, null, referenceTotal.policies, referenceTotal.premium], { fill: "FFD6EAF4", bold: true });
+        writeCells(
+          rowNumber,
+          [
+            null,
+            null,
+            "REFERENCE TOTAL",
+            null,
+            null,
+            referenceTotal.policies,
+            referenceTotal.premium,
+          ],
+          { fill: "FFD6EAF4", bold: true },
+        );
         verticalMerge(3, referenceStart, rowNumber - 1, reference);
         rowNumber += 1;
       }
       const officeTotal = officeRows.reduce(
-        (total, client) => ({ policies: total.policies + Number(client.policies || 0), premium: total.premium + Number(client.premium || 0) }),
+        (total, client) => ({
+          policies: total.policies + Number(client.policies || 0),
+          premium: total.premium + Number(client.premium || 0),
+        }),
         { policies: 0, premium: 0 },
       );
-      writeCells(rowNumber, [null, "OFFICE TOTAL", null, null, null, officeTotal.policies, officeTotal.premium], { fill: "FFB9D7EA", bold: true });
+      writeCells(
+        rowNumber,
+        [
+          null,
+          "OFFICE TOTAL",
+          null,
+          null,
+          null,
+          officeTotal.policies,
+          officeTotal.premium,
+        ],
+        { fill: "FFB9D7EA", bold: true },
+      );
       verticalMerge(2, officeStart, rowNumber - 1, office);
       rowNumber += 1;
     }
     const sourceTotal = sourceRows.reduce(
-      (total, client) => ({ policies: total.policies + Number(client.policies || 0), premium: total.premium + Number(client.premium || 0) }),
+      (total, client) => ({
+        policies: total.policies + Number(client.policies || 0),
+        premium: total.premium + Number(client.premium || 0),
+      }),
       { policies: 0, premium: 0 },
     );
     verticalMerge(1, sourceStart, rowNumber - 1, source);
-    writeCells(rowNumber, ["SOURCE TOTAL", null, null, null, null, sourceTotal.policies, sourceTotal.premium], { fill: "FF8CC0DE", bold: true });
+    writeCells(
+      rowNumber,
+      [
+        "SOURCE TOTAL",
+        null,
+        null,
+        null,
+        null,
+        sourceTotal.policies,
+        sourceTotal.premium,
+      ],
+      { fill: "FF8CC0DE", bold: true },
+    );
     rowNumber += 1;
   }
 
@@ -574,14 +724,29 @@ export const buildAgentClientWiseWorkbook = ({
   const totalLabel = grandTotal.getCell(1);
   totalLabel.value = "GRAND TOTAL";
   [totalLabel, grandTotal.getCell(6), grandTotal.getCell(7)].forEach((cell) => {
-    cell.font = { name: theme.fontName, size: 10, bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: theme.totalFill } };
+    cell.font = {
+      name: theme.fontName,
+      size: 10,
+      bold: true,
+      color: { argb: "FFFFFFFF" },
+    };
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: theme.totalFill },
+    };
     cell.border = reportBorder();
-    cell.alignment = { horizontal: cell === totalLabel ? "right" : "right", vertical: "middle" };
+    cell.alignment = {
+      horizontal: cell === totalLabel ? "right" : "right",
+      vertical: "middle",
+    };
   });
   grandTotal.getCell(6).value = totals.policies || 0;
   grandTotal.getCell(7).value = Number(totals.premium || 0);
-  grandTotal.getCell(6).alignment = { horizontal: "center", vertical: "middle" };
+  grandTotal.getCell(6).alignment = {
+    horizontal: "center",
+    vertical: "middle",
+  };
   grandTotal.getCell(7).numFmt = moneyFormat;
 
   return workbook;
