@@ -3,6 +3,7 @@ import api from './axios';
 export const transactionsApi = {
   getOptions: (department) => api.get('/masters/lookups', { params: department ? { department } : undefined }),
   getOne: (id) => api.get(`/transactions/${id}`),
+	getActivities: (id, params) => api.get(`/transactions/${id}/activity`, { params }),
   getAll: (params) => api.get('/transactions', { params }),
   getCommissionEntries: (params) => api.get('/transactions/commission-entries', { params }),
   updateCommissionWorkflow: (id, data) => api.put(`/transactions/${id}/commission-workflow`, data),

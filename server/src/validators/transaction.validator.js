@@ -226,6 +226,18 @@ export const extractPolicyBodySchema = z
 
 export const transactionParamsSchema = z.object({ id: objectId('policy') }).strict();
 
+export const policyActivityQuerySchema = z
+  .object({
+    before: date('Activity cursor date').optional(),
+    beforeId: objectId('Activity cursor').optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (Boolean(value.before) !== Boolean(value.beforeId))
+      ctx.addIssue({ code: 'custom', message: 'Activity cursor date and id must be supplied together' });
+  });
+
 export const commissionEntryQuerySchema = z.object({
   tab: z.enum(['pending-entry', 'completed-entry']).default('pending-entry'),
   approvalStatus: z.enum(COMMISSION_APPROVAL_STATUSES).optional(),

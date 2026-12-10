@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useTransaction } from '../../hooks/useTransactions';
+import { usePolicyActivities, useTransaction } from '../../hooks/useTransactions';
 import { getApiErrorMessage } from '../../lib/queryClient';
 import useDialogAccessibility from '../../components/common/useDialogAccessibility';
 import Skeleton from '../../components/common/Skeleton';
@@ -9,6 +9,7 @@ const ACTION_LABELS = {
   'policy-updated': 'Policy updated',
   'policy-deleted': 'Policy deleted',
   'commission-approval': 'Commission approval updated',
+  'commission-approval-entry': 'Commission approved and entered',
   'commission-entry': 'Commission entered',
   'commission-payment': 'Commission status updated',
   'policy-commission-correction': 'Policy and commission corrected',
@@ -79,6 +80,7 @@ const legacyEntry = (entry) => ({
 
 const legacyActionFor = (action) => ({
   'commission-approval': 'approval',
+  'commission-approval-entry': 'approval-entry',
   'commission-entry': 'commission-entry',
   'commission-payment': 'payment',
   'policy-commission-correction': 'correction',
@@ -112,7 +114,17 @@ export default function PolicyAuditDrawer({ transactionId, open, onClose }) {
   const panelRef = useRef(null);
   const [shouldRender, setShouldRender] = useState(open);
   const [isVisible, setIsVisible] = useState(open);
-  const { data, isLoading, isError, error, refetch } = useTransaction(transactionId, open);
+  const { data: policy, isLoading: policyLoading, isError: policyError, error: policyLoadError, refetch: refetchPolicy } = useTransaction(transactionId, open);
+  const {
+    data: activityData,
+    isLoading: activitiesLoading,
+    isError: activitiesError,
+    error: activitiesLoadError,
+    refetch: refetchActivities,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = usePolicyActivities(transactionId, open);
   useDialogAccessibility(open, panelRef, { onClose });
 
   useEffect(() => {
@@ -149,10 +161,11 @@ export default function PolicyAuditDrawer({ transactionId, open, onClose }) {
   // Migrated legacy workflow entries are now returned through auditHistory
   // from PolicyActivity. Convert their before/after snapshots to the same
   // display format as the remaining embedded legacy entries.
-  const auditEntries = (data?.auditHistory ?? []).map((entry) =>
+  const activityEntries = activityData?.pages.flatMap((page) => page.items) ?? [];
+  const auditEntries = [...(policy?.auditHistory ?? []), ...activityEntries].map((entry) =>
     entry.legacy && entry.before && entry.after ? legacyEntry(entry) : entry,
   );
-  const legacyEntries = (data?.commissionWorkflowHistory ?? [])
+  const legacyEntries = (policy?.commissionWorkflowHistory ?? [])
     .filter((workflowEntry) => !auditEntries.some((auditEntry) => isSameActivity(auditEntry, workflowEntry)))
     .map(legacyEntry);
   const entries = [...auditEntries, ...legacyEntries].sort(
@@ -197,23 +210,23 @@ export default function PolicyAuditDrawer({ transactionId, open, onClose }) {
               </svg>
             </button>
           </div>
-          {data && <div className="mt-5 rounded-xl border border-white/15 bg-slate-950/10 px-4 py-3">
-            <p className="truncate text-sm font-semibold text-white">{data.policyNo || 'Policy'}</p>
-            <p className="mt-0.5 truncate text-xs text-blue-100">{data.clientName || 'Policy activity timeline'}</p>
+          {policy && <div className="mt-5 rounded-xl border border-white/15 bg-slate-950/10 px-4 py-3">
+            <p className="truncate text-sm font-semibold text-white">{policy.policyNo || 'Policy'}</p>
+            <p className="mt-0.5 truncate text-xs text-blue-100">{policy.clientName || 'Policy activity timeline'}</p>
           </div>}
         </header>
 
         <div className="flex-1 overflow-y-auto bg-slate-50 p-5 dark:bg-[#1f2024] sm:p-6">
-          {isLoading && <div className="space-y-4">{[1, 2, 3, 4].map((row) => <Skeleton key={row} className="h-24 w-full" />)}</div>}
-          {isError && (
+          {(policyLoading || activitiesLoading) && <div className="space-y-4">{[1, 2, 3, 4].map((row) => <Skeleton key={row} className="h-24 w-full" />)}</div>}
+          {(policyError || activitiesError) && (
             <div className="flex min-h-80 flex-col items-center justify-center rounded-2xl border border-red-200 bg-red-50 px-6 text-center dark:border-red-900/60 dark:bg-red-950/20">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300">!</span>
               <p className="text-base font-semibold text-red-900 dark:text-red-100">Unable to load policy activity</p>
-              <p className="mt-1 max-w-sm text-sm text-red-700 dark:text-red-200">{getApiErrorMessage(error, 'Please try again.')}</p>
-              <button type="button" className="btn-secondary mt-4" onClick={() => refetch()}>Try again</button>
+              <p className="mt-1 max-w-sm text-sm text-red-700 dark:text-red-200">{getApiErrorMessage(policyLoadError ?? activitiesLoadError, 'Please try again.')}</p>
+              <button type="button" className="btn-secondary mt-4" onClick={() => { refetchPolicy(); refetchActivities(); }}>Try again</button>
             </div>
           )}
-          {!isLoading && !isError && entries.length === 0 && (
+          {!policyLoading && !activitiesLoading && !policyError && !activitiesError && entries.length === 0 && (
             <div className="flex min-h-80 flex-col items-center justify-center rounded-2xl border border-dashed border-primary-200 bg-white px-8 text-center shadow-sm dark:border-primary-900/70 dark:bg-[#25262b]">
               <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">
                 <EmptyActivityIcon />
@@ -222,10 +235,10 @@ export default function PolicyAuditDrawer({ transactionId, open, onClose }) {
               <p className="mt-2 max-w-sm text-sm leading-6 text-gray-600 dark:text-gray-400">New policy, edit, approval, commission entry, and payment actions will appear here.</p>
             </div>
           )}
-          {!isLoading && !isError && entries.length > 0 && (
+          {!policyLoading && !activitiesLoading && !policyError && !activitiesError && entries.length > 0 && (
             <>
               <div className="mb-5 flex items-center justify-between">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{entries.length} recorded {entries.length === 1 ? 'activity' : 'activities'}</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{entries.length} loaded {entries.length === 1 ? 'activity' : 'activities'}</p>
                 <span className="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-semibold text-primary-700 dark:bg-primary-950/50 dark:text-primary-300">Newest first</span>
               </div>
               <ol className="relative space-y-4 before:absolute before:bottom-5 before:left-5 before:top-5 before:w-px before:bg-gray-200 dark:before:bg-gray-700">
@@ -259,6 +272,11 @@ export default function PolicyAuditDrawer({ transactionId, open, onClose }) {
                 </li>
               ))}
               </ol>
+              {hasNextPage && <div className="mt-5 text-center">
+                <button type="button" className="btn-secondary" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+                  {isFetchingNextPage ? 'Loading activity…' : 'Load older activity'}
+                </button>
+              </div>}
             </>
           )}
         </div>

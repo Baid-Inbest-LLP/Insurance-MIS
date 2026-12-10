@@ -25,6 +25,15 @@ export const getTransaction = asyncHandler(async (req, res) => {
   ApiResponse.success(res, transaction);
 });
 
+export const listPolicyActivities = asyncHandler(async (req, res) => {
+  const { items, pagination } = await transactionService.listPolicyActivities({
+    id: req.validated.params.id,
+    actor: req.user,
+    filters: req.validated.query,
+  });
+  ApiResponse.paginated(res, items, pagination);
+});
+
 // Reads a policy PDF into transaction fields; nothing is saved.
 export const extractPolicy = asyncHandler(async (req, res) => {
   if (!req.file) throw ApiError.badRequest("Policy PDF is required");

@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { transactionsApi } from '../api/transaction.api';
 import { queryKeys } from '../lib/queryKeys';
 
@@ -38,6 +38,18 @@ export const useTransaction = (id, enabled = true) =>
     enabled: Boolean(id) && enabled,
   });
 
+export const usePolicyActivities = (id, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: ['transactions', 'activity', id],
+    queryFn: async ({ pageParam }) => {
+      const { data } = await transactionsApi.getActivities(id, { limit: 50, ...pageParam });
+      return { items: data.data ?? [], pagination: data.pagination };
+    },
+    initialPageParam: undefined,
+    getNextPageParam: (lastPage) => lastPage.pagination?.nextCursor ?? undefined,
+    enabled: Boolean(id) && enabled,
+  });
+
 // Starts loading a transaction before it is opened, e.g. when the pointer reaches its button.
 // A failed prefetch is ignored: opening the transaction later loads it again and reports the error.
 export const usePrefetchTransaction = () => {
@@ -71,6 +83,7 @@ export const useExtractPolicy = () =>
 const invalidateTransactions = (queryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+		queryClient.invalidateQueries({ queryKey: ['transactions', 'activity'] }),
     queryClient.invalidateQueries({ queryKey: ['commission-entries'] }),
     queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
     queryClient.invalidateQueries({ queryKey: ['reports'] }),

@@ -8,7 +8,7 @@ import {
   TRANSACTION_KINDS,
 } from "../../constants/transactions";
 import { useMe } from "../../hooks/useAuth";
-import { useTransaction } from "../../hooks/useTransactions";
+import { usePolicyActivities, useTransaction } from "../../hooks/useTransactions";
 import { canViewCommission } from "../../lib/commission";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { ageOn, maturityDate } from "../../lib/policyDates";
@@ -26,6 +26,7 @@ const money = (value) =>
 
 const COMMISSION_ACTIVITY_ACTIONS = new Set([
   "commission-approval",
+  "commission-approval-entry",
   "commission-entry",
   "commission-payment",
   "policy-commission-correction",
@@ -42,6 +43,7 @@ const LEGACY_WORKFLOW_ACTIONS = {
 
 const COMMISSION_ACTIVITY_LABELS = {
   "commission-approval": "Commission approval updated",
+  "commission-approval-entry": "Commission approved and entered",
   "commission-entry": "Commission entry updated",
   "commission-payment": "Commission payment updated",
   "policy-commission-correction": "Policy and commission corrected",
@@ -83,6 +85,7 @@ export default function TransactionDetailPage() {
   const [searchParams] = useSearchParams();
   const { data: user } = useMe();
   const { data: transaction, isLoading, error } = useTransaction(id);
+	const { data: activityData } = usePolicyActivities(id, Boolean(user) && canViewCommission(user));
   const [showHistory, setShowHistory] = useState(false);
   const returnToCommissionEntry = searchParams.get("from") === "commission-entries";
 
@@ -119,10 +122,14 @@ export default function TransactionDetailPage() {
   const t = transaction;
   const approvalStatus = COMMISSION_APPROVAL_STATUSES.find((item) => item.value === t.commissionWorkflow?.approvalStatus);
   const paymentStatus = COMMISSION_PAYMENT_STATUSES.find((item) => item.value === t.commissionWorkflow?.paymentStatus);
-  // New entries live in PolicyActivity and are returned through auditHistory.
+  // New entries are loaded as the first bounded PolicyActivity page. The
+  // drawer can load older pages without making this detail request unbounded.
   // Include embedded workflow history only until its migration has run, while
   // excluding any row already represented by its structured audit equivalent.
-  const externalCommissionHistory = (t.auditHistory ?? []).filter((entry) =>
+  const externalCommissionHistory = [
+    ...(t.auditHistory ?? []),
+    ...(activityData?.pages.flatMap((page) => page.items) ?? []),
+  ].filter((entry) =>
     COMMISSION_ACTIVITY_ACTIONS.has(entry.action),
   );
   const commissionHistory = [

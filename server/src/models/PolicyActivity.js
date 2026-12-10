@@ -19,6 +19,7 @@ export const POLICY_ACTIVITY_ACTIONS = [
   "policy-updated",
   "policy-deleted",
   "commission-approval",
+  "commission-approval-entry",
   "commission-entry",
   "commission-payment",
   "policy-commission-correction",

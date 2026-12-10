@@ -10,6 +10,7 @@ import {
 	commissionEntryQuerySchema,
 	commissionWorkflowBodySchema,
 	commissionCorrectionBodySchema,
+	policyActivityQuerySchema,
 	transactionBodySchema,
 	transactionParamsSchema,
 } from "../validators/transaction.validator.js";
@@ -64,6 +65,12 @@ router.delete(
 	drafts.deleteDraft,
 );
 
+router.get(
+	"/:id/activity",
+	validate(transactionParamsSchema, "params"),
+	validate(policyActivityQuerySchema, "query"),
+	transactions.listPolicyActivities,
+);
 router.get(
 	"/:id",
 	validate(transactionParamsSchema, "params"),

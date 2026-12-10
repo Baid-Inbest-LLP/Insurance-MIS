@@ -124,21 +124,44 @@ const DETAIL_POPULATE = [
 
 const COMMISSION_ACTIVITY_ACTIONS = new Set([
 	"commission-approval",
+	"commission-approval-entry",
 	"commission-entry",
 	"commission-payment",
 	"policy-commission-correction",
 	"commission-note",
 ]);
 
-const createPolicyActivity = async (activity) => PolicyActivity.create(activity);
+const createPolicyActivity = async (activity, session) => {
+	const [record] = await PolicyActivity.create([activity], session ? { session } : undefined);
+	return record;
+};
 
-const getPolicyActivities = async (transactionId, actor) => {
+// Policy data and its activity entry are one business event. Keeping both
+// writes in a MongoDB transaction means an audit failure rolls back the policy
+// mutation instead of returning an error after data has already changed.
+const withPolicyActivityTransaction = async (work) => {
+	const session = await Transaction.startSession();
+	try {
+		let result;
+		await session.withTransaction(async () => {
+			result = await work(session);
+		});
+		return result;
+	} finally {
+		await session.endSession();
+	}
+};
+
+const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) => {
 	const query = { transaction: transactionId };
 	if (!canViewCommission(actor)) query.action = { $nin: [...COMMISSION_ACTIVITY_ACTIONS] };
-	return PolicyActivity.find(query)
-		.sort({ changedAt: 1, _id: 1 })
-		.populate({ path: "changedBy", select: "name" })
-		.lean();
+	if (before && beforeId) {
+		query.$or = [
+			{ changedAt: { $lt: before } },
+			{ changedAt: before, _id: { $lt: beforeId } },
+		];
+	}
+	return query;
 };
 
 // The table only shows these fields; the full record comes from the details endpoint.
@@ -163,6 +186,15 @@ const canModify = (actor, transaction) => {
 	if (!isStaffRole(actor.role)) return true;
 	if (!hasDepartment(actor, transaction.department)) return false;
 	return isHod(actor.role) || transaction.createdBy.equals(actor._id);
+};
+
+const assertCanRead = (actor, transaction) => {
+	assertCanWorkIn(actor, transaction.department);
+	// Commission employees process all policies in their permitted department;
+	// other employees remain limited to their own policy records.
+	const canReadDepartmentPolicy = actor.role === ROLES.EMP_COMMISSION && hasDepartment(actor, transaction.department);
+	if (isStaffRole(actor.role) && !isHod(actor.role) && !canReadDepartmentPolicy && !transaction.createdBy.equals(actor._id))
+		throw ApiError.forbidden("You do not have permission to view this policy");
 };
 
 // Premium employees never see commission; everyone else sees it on the transactions they can read.
@@ -196,8 +228,8 @@ const canDelete = (actor, transaction) =>
 	!isStaffRole(actor.role) ||
 	(isHod(actor.role) && hasDepartment(actor, transaction.department));
 
-const findLiveTransaction = async (id) => {
-	const transaction = await Transaction.findOne({ _id: id, deletedAt: null });
+const findLiveTransaction = async (id, session) => {
+	const transaction = await Transaction.findOne({ _id: id, deletedAt: null }).session(session ?? null);
 	if (!transaction) throw ApiError.notFound("Policy not found");
 	return transaction;
 };
@@ -403,18 +435,8 @@ export const getTransaction = async ({ id, actor }) => {
 	const transaction = await Transaction.findOne({ _id: id, deletedAt: null }).lean();
 	if (!transaction) throw ApiError.notFound("Policy not found");
 
-	assertCanWorkIn(actor, transaction.department);
-	// Commission employees must be able to read any policy in their permitted
-	// department from the Commission Entry queue. Policy/premium edit rules stay
-	// unchanged in updateTransaction.
-	const canReadDepartmentPolicy = actor.role === ROLES.EMP_COMMISSION && hasDepartment(actor, transaction.department);
-	if (isStaffRole(actor.role) && !isHod(actor.role) && !canReadDepartmentPolicy && !transaction.createdBy.equals(actor._id))
-		throw ApiError.forbidden("You do not have permission to view this policy");
+	assertCanRead(actor, transaction);
 	const [dto] = await hydrate([transaction], { populate: DETAIL_POPULATE, toDto: toTransactionDto });
-	const externalActivities = await getPolicyActivities(transaction._id, actor);
-	// Preserve the existing Activity drawer response shape while legacy embedded
-	// records are migrated out of Transaction documents.
-	dto.auditHistory = [...(dto.auditHistory ?? []), ...externalActivities];
 	if (!canViewCommission(actor)) {
 		delete dto.commission;
 		delete dto.commissionWorkflow;
@@ -428,6 +450,35 @@ export const getTransaction = async ({ id, actor }) => {
 	return dto;
 };
 
+// Activity is intentionally a separate paged endpoint. A long-lived policy can
+// have thousands of events, which must never be appended to the policy-detail
+// payload or loaded by the drawer in one request.
+export const listPolicyActivities = async ({ id, actor, filters }) => {
+	const transaction = await Transaction.findOne({ _id: id, deletedAt: null })
+		.select("department createdBy")
+		.lean();
+	if (!transaction) throw ApiError.notFound("Policy not found");
+	assertCanRead(actor, transaction);
+
+	const rows = await PolicyActivity.find(policyActivityQuery(transaction._id, actor, filters))
+		.sort({ changedAt: -1, _id: -1 })
+		.limit(filters.limit + 1)
+		.populate({ path: "changedBy", select: "name" })
+		.lean();
+	const hasMore = rows.length > filters.limit;
+	const items = hasMore ? rows.slice(0, filters.limit) : rows;
+	const last = items.at(-1);
+	return {
+		items,
+		pagination: {
+			limit: filters.limit,
+			nextCursor: hasMore
+				? { before: last.changedAt.toISOString(), beforeId: String(last._id) }
+				: null,
+		},
+	};
+};
+
 export const createTransaction = async ({ actor, data }) => {
 	assertCanWorkIn(actor, data.department);
 	if (data.commission)
@@ -436,27 +487,29 @@ export const createTransaction = async ({ actor, data }) => {
 
 	const Model = data.kind === TRANSACTION_KINDS.GI ? GiTransaction : LiTransaction;
 	try {
-		const commissionWorkflow = {
-			approvalStatus: "pending_approval",
-			entryStatus: "not_entered",
-			paymentStatus: null,
-			version: 0,
-		};
-		const creationFields = [
-			...CREATION_AUDIT_FIELDS.shared,
-			...CREATION_AUDIT_FIELDS[data.kind],
-		];
-		const transaction = await Model.create({
-			...data,
-			commissionWorkflow,
-			createdBy: actor._id,
-		});
-		await createPolicyActivity({
-			transaction: transaction._id,
-			action: "policy-created",
-			changedBy: actor._id,
-			changedAt: new Date(),
-			changes: auditChanges({}, data, creationFields),
+		await withPolicyActivityTransaction(async (session) => {
+			const commissionWorkflow = {
+				approvalStatus: "pending_approval",
+				entryStatus: "not_entered",
+				paymentStatus: null,
+				version: 0,
+			};
+			const creationFields = [
+				...CREATION_AUDIT_FIELDS.shared,
+				...CREATION_AUDIT_FIELDS[data.kind],
+			];
+			const [transaction] = await Model.create([{
+				...data,
+				commissionWorkflow,
+				createdBy: actor._id,
+			}], { session });
+			await createPolicyActivity({
+				transaction: transaction._id,
+				action: "policy-created",
+				changedBy: actor._id,
+				changedAt: new Date(),
+				changes: auditChanges({}, data, creationFields),
+			}, session);
 		});
 	} catch (error) {
 		rethrowDuplicate(error);
@@ -464,8 +517,13 @@ export const createTransaction = async ({ actor, data }) => {
 };
 
 // `data` is the full set of fields: anything optional that it leaves out is cleared.
-export const updateTransaction = async ({ id, actor, data }) => {
-	const transaction = await findLiveTransaction(id);
+export const updateTransaction = async ({ id, actor, data, session = null }) => {
+	if (!session)
+		return withPolicyActivityTransaction((transactionSession) =>
+			updateTransaction({ id, actor, data, session: transactionSession }),
+		);
+
+	const transaction = await findLiveTransaction(id, session);
 	if (!canModify(actor, transaction))
 		throw ApiError.forbidden("You do not have permission to edit this policy");
 
@@ -499,7 +557,7 @@ export const updateTransaction = async ({ id, actor, data }) => {
 	transaction.set({ ...sent, updatedBy: actor._id });
 	const policyChanges = auditChanges(beforePolicy, transaction, auditedFields);
 	try {
-		await transaction.save();
+		await transaction.save({ session });
 		if (policyChanges.length) {
 			await createPolicyActivity({
 				transaction: transaction._id,
@@ -507,28 +565,33 @@ export const updateTransaction = async ({ id, actor, data }) => {
 				changedBy: actor._id,
 				changedAt: new Date(),
 				changes: policyChanges,
-			});
+			}, session);
 		}
 	} catch (error) {
 		rethrowDuplicate(error);
 	}
 };
 
-export const deleteTransaction = async ({ id, actor }) => {
-	const transaction = await findLiveTransaction(id);
+export const deleteTransaction = async ({ id, actor, session = null }) => {
+	if (!session)
+		return withPolicyActivityTransaction((transactionSession) =>
+			deleteTransaction({ id, actor, session: transactionSession }),
+		);
+
+	const transaction = await findLiveTransaction(id, session);
 	if (!canDelete(actor, transaction))
 		throw ApiError.forbidden("You do not have permission to delete this policy");
 
 	transaction.deletedAt = new Date();
 	transaction.updatedBy = actor._id;
-	await transaction.save();
+	await transaction.save({ session });
 	await createPolicyActivity({
 		transaction: transaction._id,
 		action: "policy-deleted",
 		changedBy: actor._id,
 		changedAt: transaction.deletedAt,
 		changes: [],
-	});
+	}, session);
 };
 
 const commissionTabQuery = (tab) => {
@@ -695,10 +758,24 @@ const workflowAuditChanges = (before, after, beforeCommission, afterCommission) 
 	return changes;
 };
 
+// The persisted commission status is derived from the workflow payment status,
+// so compare only the entered financial values when deciding whether a save
+// actually changes commission data.
+const commissionAmountsEqual = (left, right) => {
+	const withoutStatus = (commission) =>
+		Object.fromEntries(Object.entries(commission?.toObject?.() ?? commission ?? {}).filter(([key]) => key !== "status"));
+	return JSON.stringify(withoutStatus(left)) === JSON.stringify(withoutStatus(right));
+};
+
 // Updates are atomic against the workflow version. That prevents a second
 // processor from saving stale values over the first processor's decision.
-export const updateCommissionWorkflow = async ({ id, actor, data }) => {
-	const transaction = await findLiveTransaction(id);
+export const updateCommissionWorkflow = async ({ id, actor, data, session = null }) => {
+	if (!session)
+		return withPolicyActivityTransaction((transactionSession) =>
+			updateCommissionWorkflow({ id, actor, data, session: transactionSession }),
+		);
+
+	const transaction = await findLiveTransaction(id, session);
 	if (!canManageCommissionWorkflow(actor, transaction))
 		throw ApiError.forbidden("You do not have permission to manage commission for this policy");
 
@@ -712,13 +789,16 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 	const hasCommission = Boolean(data.commission ?? transaction.commission);
 	const approvalChanged = approvalStatus !== current.approvalStatus;
 	const paymentChanged = data.paymentStatus && data.paymentStatus !== current.paymentStatus;
-	const changingEnteredAmount = Boolean(data.commission) && current.entryStatus === "entered";
+	const commissionAmountsChanged = Boolean(data.commission) &&
+		!commissionAmountsEqual(transaction.commission, data.commission);
+	const changingEnteredAmount = commissionAmountsChanged && current.entryStatus === "entered";
 	const approvalReferenceChanged = data.insurerApprovalReference !== undefined &&
 		data.insurerApprovalReference !== (current.insurerApprovalReference ?? "");
 	const paymentReferenceChanged = data.paymentReference !== undefined &&
 		data.paymentReference !== (current.paymentReference ?? "");
 	const receivedDateChanged = data.receivedDate !== undefined &&
 		new Date(data.receivedDate).getTime() !== new Date(current.receivedDate ?? 0).getTime();
+	const remarksChanged = data.remarks !== undefined && data.remarks !== (current.remarks ?? "");
 	const reopensDecision =
 		(current.approvalStatus !== "pending_approval" && approvalStatus === "pending_approval") ||
 		(current.approvalStatus === "rejected" && approvalStatus !== "rejected");
@@ -746,6 +826,9 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 	}
 	if (data.receivedDate && data.paymentStatus !== "received")
 		throw ApiError.badRequest("Payment received date can only be set when commission status is Received");
+	if (!approvalChanged && !paymentChanged && !commissionAmountsChanged && !approvalReferenceChanged &&
+		!paymentReferenceChanged && !receivedDateChanged && !remarksChanged)
+		throw ApiError.badRequest("No commission workflow changes to save");
 
 	const now = new Date();
 	const next = {
@@ -798,15 +881,18 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 			: null;
 	const action = correction
 		? "correction"
-		: approvalChanged
-			? "approval"
+		: approvalChanged && commissionAmountsChanged
+			? "approval-entry"
 			: data.commission
 				? "commission-entry"
+				: approvalChanged
+					? "approval"
 				: paymentChanged
 					? "payment"
 					: "note";
 	const auditAction = {
 		approval: "commission-approval",
+		"approval-entry": "commission-approval-entry",
 		"commission-entry": "commission-entry",
 		payment: "commission-payment",
 		correction: "policy-commission-correction",
@@ -832,24 +918,23 @@ export const updateCommissionWorkflow = async ({ id, actor, data }) => {
 				...((data.commission || paymentChanged) && nextCommission && { commission: nextCommission }),
 			},
 		},
-		{ runValidators: true },
+		{ runValidators: true, session },
 	);
 	if (updated.modifiedCount !== 1)
 		throw ApiError.conflict("This commission entry was updated by another user. Reload it before saving.");
-	await createPolicyActivity({ transaction: transaction._id, ...auditHistory });
-};
-
-const commissionAmountsEqual = (left, right) => {
-	const withoutStatus = (commission) =>
-		Object.fromEntries(Object.entries(commission?.toObject?.() ?? commission ?? {}).filter(([key]) => key !== "status"));
-	return JSON.stringify(withoutStatus(left)) === JSON.stringify(withoutStatus(right));
+	await createPolicyActivity({ transaction: transaction._id, ...auditHistory }, session);
 };
 
 // A financial correction is a single audited operation: the revised policy and
 // its revised commission always save together. Receipt is reset only when a
 // received commission amount itself changes.
-export const correctPolicyAndCommission = async ({ id, actor, data }) => {
-	const transaction = await findLiveTransaction(id);
+export const correctPolicyAndCommission = async ({ id, actor, data, session = null }) => {
+	if (!session)
+		return withPolicyActivityTransaction((transactionSession) =>
+			correctPolicyAndCommission({ id, actor, data, session: transactionSession }),
+		);
+
+	const transaction = await findLiveTransaction(id, session);
 	if (!canModify(actor, transaction) || !isWorkflowCorrector(actor))
 		throw ApiError.forbidden("Only an HOD or administrator can correct policy and commission values");
 	const current = legacyWorkflow(transaction);
@@ -894,7 +979,7 @@ export const correctPolicyAndCommission = async ({ id, actor, data }) => {
 		...workflowAuditChanges(current, next, beforeCommission, nextCommission),
 	];
 	try {
-		await transaction.save();
+		await transaction.save({ session });
 		await createPolicyActivity({
 			transaction: transaction._id,
 			action: "policy-commission-correction",
@@ -902,7 +987,7 @@ export const correctPolicyAndCommission = async ({ id, actor, data }) => {
 			changedAt: now,
 			reason: correctionReason,
 			changes: correctionChanges,
-		});
+		}, session);
 	} catch (error) {
 		rethrowDuplicate(error);
 	}
