@@ -596,7 +596,7 @@ export default function HomePage() {
   return (
     <div className={`space-y-4 ${isCommissionEmployee ? "dashboard-commission-view" : ""}`}>
       <Overview isLifeUser={isLifeUser} commissionFirst={isCommissionEmployee} commissionEmployee={isCommissionEmployee} onDrillDown={drillDown} years={years} />
-      {isCommissionEmployee && commissionDashboards}
+      {commissionDashboards}
       <div className="dashboard-grid-trend-company">
         <DashboardPanel
           heading={isCommissionEmployee ? "Monthly Commission" : isManagementUser ? "Monthly Premium vs Commission" : "Monthly Premium Collection"}
@@ -774,7 +774,11 @@ export default function HomePage() {
         </DashboardPanel>
         <div className="space-y-4">
           <DashboardPanel
-            heading={isCommissionEmployee ? "Sources by Commission" : "Source-wise Analysis"}
+            heading={
+              isCommissionEmployee || chartMetrics.sources === "commission"
+                ? "Source by Commission"
+                : "Source by Premium"
+            }
             section="sources"
             periodKey="sources"
             years={years}
@@ -783,7 +787,11 @@ export default function HomePage() {
             {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.sources} onChange={(value) => setChartMetric("sources", value)} />}</><Ranking rows={data?.sources ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.sources} onSelect={(row) => open({ source: row.id })} /></>}
           </DashboardPanel>
           <DashboardPanel
-            heading={isCommissionEmployee ? "Offices by Commission" : "Office-wise Analysis"}
+            heading={
+              isCommissionEmployee || chartMetrics.offices === "commission"
+                ? "Office by Commission"
+                : "Office by Premium"
+            }
             section="offices"
             periodKey="offices"
             years={years}
@@ -795,7 +803,11 @@ export default function HomePage() {
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <DashboardPanel
-          heading={isCommissionEmployee ? "Business Type by Commission" : "Business Type-wise Analysis"}
+          heading={
+            isCommissionEmployee || chartMetrics.businessTypes === "commission"
+              ? "Business Type by Commission"
+              : "Business Type by Premium"
+          }
           section="business-types"
           periodKey="business-types"
           years={years}
@@ -830,7 +842,6 @@ export default function HomePage() {
             ))}
         </DashboardPanel>
       </div>
-      {!isCommissionEmployee && commissionDashboards}
     </div>
   );
 }
