@@ -15,7 +15,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ROUTES } from "../../constants";
 import { ROLES } from "../../constants/roles";
@@ -326,11 +326,27 @@ function RecentPolicies({ rows, onSelect }) {
 }
 
 function MetricToggle({ value, onChange, labels = { premium: "Premium", commission: "Commission" } }) {
+  const selectMetric = (event, key) => {
+    // These controls sit inside chart cards, some of which contain clickable
+    // Recharts elements. Keep the metric selection from being interpreted as
+    // a chart click or a form submission.
+    event.preventDefault();
+    event.stopPropagation();
+    onChange(key);
+  };
+
   return (
     <div className="dashboard-metric-toggle" role="tablist" aria-label="Metric">
       {Object.entries(labels).map(([key, label]) => (
-        <button key={key} type="button" role="tab" aria-selected={value === key}
-          className={value === key ? "active" : ""} onClick={() => onChange(key)}>
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={value === key}
+          data-metric={key}
+          className={value === key ? "active" : ""}
+          onClick={(event) => selectMetric(event, key)}
+        >
           {label}
         </button>
       ))}
@@ -551,6 +567,8 @@ export default function HomePage() {
   const canSeeCommission = isManagementUser || isCommissionEmployee;
   const [chartMetrics, setChartMetrics] = useState({ products: "premium", companies: "premium", sources: "premium", offices: "premium", businessTypes: "premium" });
   const [recentMetric, setRecentMetric] = useState("premium");
+  const setChartMetric = (chart, metric) =>
+    setChartMetrics((current) => ({ ...current, [chart]: metric }));
   const yearsQuery = useDashboard({ section: "years" });
   const years = yearsQuery.data?.years ?? [];
   const drillDown = (params, extra = {}) =>
@@ -631,7 +649,7 @@ export default function HomePage() {
             const rows = topProductsWithOthers(data?.productTypes ?? [], metric);
             return rows.length ? (
               <>
-                {canSeeCommission && <MetricToggle value={chartMetrics.products} onChange={(value) => setChartMetrics((current) => ({ ...current, products: value }))} />}
+                {isManagementUser && <MetricToggle value={chartMetrics.products} onChange={(value) => setChartMetric("products", value)} />}
                 <ResponsiveContainer width="100%" height={185}>
                   <PieChart>
                     <Pie
@@ -696,7 +714,7 @@ export default function HomePage() {
             };
             return rows.length ? (
               <>
-              {showCommission && canSeeCommission && !isCommissionEmployee && <MetricToggle value={chartMetrics.companies} onChange={(value) => setChartMetrics((current) => ({ ...current, companies: value }))} />}
+              {showCommission && canSeeCommission && !isCommissionEmployee && <MetricToggle value={chartMetrics.companies} onChange={(value) => setChartMetric("companies", value)} />}
               <ResponsiveContainer width="100%" height={chartHeight}>
                 <BarChart
                   data={rows}
@@ -755,7 +773,7 @@ export default function HomePage() {
             years={years}
             onDrillDown={drillDown}
           >
-            {({ data, drillDown: open }) => <><>{canSeeCommission && <MetricToggle value={chartMetrics.sources} onChange={(value) => setChartMetrics((current) => ({ ...current, sources: value }))} />}</><Ranking rows={data?.sources ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.sources} onSelect={(row) => open({ source: row.id })} /></>}
+            {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.sources} onChange={(value) => setChartMetric("sources", value)} />}</><Ranking rows={data?.sources ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.sources} onSelect={(row) => open({ source: row.id })} /></>}
           </DashboardPanel>
           <DashboardPanel
             heading={isCommissionEmployee ? "Offices by Commission" : "Office-wise Analysis"}
@@ -764,7 +782,7 @@ export default function HomePage() {
             years={years}
             onDrillDown={drillDown}
           >
-            {({ data, drillDown: open }) => <><>{canSeeCommission && <MetricToggle value={chartMetrics.offices} onChange={(value) => setChartMetrics((current) => ({ ...current, offices: value }))} />}</><Ranking rows={data?.offices ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.offices} onSelect={(row) => open({ branch: row.id })} /></>}
+            {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.offices} onChange={(value) => setChartMetric("offices", value)} />}</><Ranking rows={data?.offices ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.offices} onSelect={(row) => open({ branch: row.id })} /></>}
           </DashboardPanel>
         </div>
       </div>
@@ -776,7 +794,7 @@ export default function HomePage() {
           years={years}
           onDrillDown={drillDown}
         >
-          {({ data, drillDown: open }) => <><>{canSeeCommission && <MetricToggle value={chartMetrics.businessTypes} onChange={(value) => setChartMetrics((current) => ({ ...current, businessTypes: value }))} />}</><Ranking rows={data?.businessTypes ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.businessTypes} onSelect={(row) => open({ businessType: row.id })} /></>}
+          {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.businessTypes} onChange={(value) => setChartMetric("businessTypes", value)} />}</><Ranking rows={data?.businessTypes ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.businessTypes} onSelect={(row) => open({ businessType: row.id })} /></>}
         </DashboardPanel>
         <DashboardPanel
           heading={isCommissionEmployee ? "Recent Commission Entries / Received" : "Recent Policies"}
