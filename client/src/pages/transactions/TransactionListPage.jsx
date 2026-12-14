@@ -25,6 +25,8 @@ import DraftsModal from "./DraftsModal";
 import KindBadge from "./KindBadge";
 import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
+import { transactionsApi } from "../../api/transaction.api";
+import { downloadBlobResponse } from "../../utils/download";
 
 const LIMIT = 20;
 
@@ -80,6 +82,7 @@ export default function TransactionListPage() {
   // The draft being finished in the form, or null.
   const [resumingDraft, setResumingDraft] = useState(null);
   const [historyId, setHistoryId] = useState(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const updateListParams = useCallback(
     (changes, { replace = false } = {}) => {
@@ -214,7 +217,13 @@ export default function TransactionListPage() {
       key: "lob",
       header: "LOB",
       align: "center",
-      render: (t) => t.lob?.name ?? "-",
+      render: (t) => t.kind === "li" ? "-" : (t.lob?.name ?? "-"),
+    },
+    {
+      key: "policyType",
+      header: "Type of Policy",
+      align: "center",
+      render: (t) => t.kind === "li" ? (t.policyType?.name ?? "-") : "-",
     },
     {
       key: "groupName",
@@ -233,6 +242,18 @@ export default function TransactionListPage() {
       header: "Branch",
       align: "center",
       render: (t) => t.branch.code,
+    },
+    {
+      key: "netPremium",
+      header: "Net Premium",
+      align: "right",
+      render: (t) => formatCurrency(t.netPremium),
+    },
+    {
+      key: "gst",
+      header: "GST",
+      align: "right",
+      render: (t) => formatCurrency(t.gst),
     },
     {
       key: "premium",
@@ -280,6 +301,21 @@ export default function TransactionListPage() {
 
   const total = data?.pagination?.total ?? 0;
 
+  const exportPolicies = async () => {
+    setIsExporting(true);
+    try {
+      const response = await transactionsApi.exportAll({
+        ...(urlSearch && { search: urlSearch }),
+        ...scope.params,
+      });
+      downloadBlobResponse(response, "policy-register.xlsx");
+    } catch (err) {
+      notifications.show({ message: getApiErrorMessage(err, "Could not export policies"), color: "red" });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
     <div>
       <ControlCenterToolbar
@@ -289,7 +325,16 @@ export default function TransactionListPage() {
         onSearchChange={setSearch}
         searchPlaceholder="Search policy no. or client..."
         actions={
-          draftsError ? (
+          <>
+          <button
+            type="button"
+            className="btn-secondary whitespace-nowrap w-full sm:w-auto"
+            onClick={exportPolicies}
+            disabled={isExporting || isLoading}
+          >
+            {isExporting ? "Preparing Excel..." : "Download Excel"}
+          </button>
+          {draftsError ? (
             <button
               type="button"
               className="btn-secondary whitespace-nowrap w-full sm:w-auto"
@@ -306,7 +351,8 @@ export default function TransactionListPage() {
             >
               Drafts ({drafts.length})
             </button>
-          )
+          )}
+          </>
         }
         showAction
         actionLabel="Add Policy"
@@ -316,6 +362,7 @@ export default function TransactionListPage() {
       <ReportFilters scope={scope} />
 
       <DataTable
+        className="policy-table-card"
         columns={columns}
         data={transactions}
         loading={isLoading || (!scope.ready && !scope.isError)}

@@ -5,6 +5,7 @@ export const transactionsApi = {
   getOne: (id) => api.get(`/transactions/${id}`),
 	getActivities: (id, params) => api.get(`/transactions/${id}/activity`, { params }),
   getAll: (params) => api.get('/transactions', { params }),
+  exportAll: (params) => api.get('/transactions/export', { params, responseType: 'blob' }),
   getCommissionEntries: (params) => api.get('/transactions/commission-entries', { params }),
   exportCommissionEntries: (params) => api.get('/transactions/commission-entries/export', { params, responseType: 'blob' }),
   updateCommissionWorkflow: (id, data) => api.put(`/transactions/${id}/commission-workflow`, data),

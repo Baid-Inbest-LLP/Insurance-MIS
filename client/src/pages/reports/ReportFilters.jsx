@@ -25,6 +25,12 @@ const FILTERS = [
     items: (options) => byName(options?.masters?.lob),
   },
   {
+    key: "policyType",
+    all: "All policy types",
+    master: true,
+    items: (options) => byName(options?.masters?.policyType),
+  },
+  {
     key: "insurer",
     all: "All insurers",
     master: true,
@@ -66,7 +72,9 @@ const FILTERS = [
 export default function ReportFilters({ scope, groupKey, children }) {
   const { departments, selected, allTypes, hideTypeFilter, from, to, options, filters } = scope;
   const offered = FILTERS.filter(
-    (filter) => filter.key !== groupKey && (!filter.master || selected),
+    (filter) => filter.key !== groupKey && (!filter.master || selected) &&
+      !(filter.key === "lob" && selected?.code?.toLowerCase() === "li") &&
+      !(filter.key === "policyType" && selected?.code?.toLowerCase() !== "li"),
   );
 
   return (
@@ -114,24 +122,13 @@ export default function ReportFilters({ scope, groupKey, children }) {
         ),
       )}
       {children}
-      <DateInput
-        {...dateInputProps}
-        className="w-full sm:w-40"
-        placeholder="From date"
-        value={from || null}
-        maxDate={to || undefined}
-        onChange={scope.changeFrom}
-        aria-label="From date"
-      />
-      <DateInput
-        {...dateInputProps}
-        className="w-full sm:w-40"
-        placeholder="To date"
-        value={to || null}
-        minDate={from || undefined}
-        onChange={scope.changeTo}
-        aria-label="To date"
-      />
+      <div className="date-filter-control" aria-label="Date range filter">
+        <span className="date-filter-icon" aria-hidden="true">▣</span>
+        <span className="date-filter-label">Date range</span>
+        <DateInput {...dateInputProps} className="w-full sm:w-36" placeholder="From date" value={from || null} maxDate={to || undefined} onChange={scope.changeFrom} aria-label="From date" />
+        <span className="date-filter-separator">to</span>
+        <DateInput {...dateInputProps} className="w-full sm:w-36" placeholder="To date" value={to || null} minDate={from || undefined} onChange={scope.changeTo} aria-label="To date" />
+      </div>
     </div>
   );
 }

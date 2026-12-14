@@ -577,15 +577,28 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               disabled={noDepartment}
               register={register}
             />
-            <MasterSelect
-              label="Line of Business"
-              name="lob"
-              items={masters.lob}
-              error={errors.lob}
-              current={transaction?.lob}
-              disabled={noDepartment}
-              register={register}
-            />
+            {isGi && (
+              <MasterSelect
+                label="Line of Business"
+                name="lob"
+                items={masters.lob}
+                error={errors.lob}
+                current={transaction?.lob}
+                disabled={noDepartment}
+                register={register}
+              />
+            )}
+            {!isGi && (
+              <MasterSelect
+                label="Type of Policy"
+                name="policyType"
+                items={masters.policyType}
+                error={errors.policyType}
+                current={transaction?.policyType}
+                disabled={noDepartment}
+                register={register}
+              />
+            )}
             <MasterSelect
               label="Group Name"
               name="groupName"

@@ -497,32 +497,51 @@ export default function CommissionEntryPage() {
   }, [data?.pagination?.pages, page, updateQueueParams]);
   const columns = useMemo(
     () => [
-      { key: "policyNo", header: "Policy No." },
-      { key: "clientName", header: "Client" },
+      {
+        key: "policyNo",
+        header: "Policy No.",
+        width: "10rem",
+        className: "commission-policy-number-cell",
+      },
+      {
+        key: "clientName",
+        header: "Client",
+        width: "15rem",
+        className: "commission-client-cell",
+      },
       {
         key: "addedBy",
         header: "Added By",
+        width: "10rem",
+        className: "commission-added-by-cell",
         render: (row) => row.addedBy ?? "-",
       },
       {
         key: "insurer",
         header: "Insurer",
+        width: "13rem",
+        className: "commission-insurer-cell",
         render: (row) => row.insurer?.name ?? "-",
       },
       {
         key: "policyDate",
         header: "Policy Date",
+        width: "9rem",
+        className: "commission-policy-date-cell",
         render: (row) => formatDate(row.policyDate),
       },
       {
         key: "premium",
         header: "Premium",
+        width: "9rem",
         align: "right",
         render: (row) => formatCurrency(row.premium),
       },
       {
         key: "approval",
         header: "Approval",
+        width: "12rem",
+        className: "commission-approval-cell",
         render: (row) => {
           const status = COMMISSION_APPROVAL_STATUSES.find(
             (item) => item.value === row.commissionWorkflow.approvalStatus,
@@ -540,6 +559,8 @@ export default function CommissionEntryPage() {
       {
         key: "payment",
         header: "Commission Status",
+        width: "11rem",
+        className: "commission-payment-cell",
         render: (row) => {
           const status = COMMISSION_PAYMENT_STATUSES.find(
             (item) => item.value === row.commissionWorkflow.paymentStatus,
@@ -558,13 +579,15 @@ export default function CommissionEntryPage() {
       {
         key: "actions",
         header: "Actions",
+        width: "15rem",
         align: "center",
+        className: "commission-actions-cell",
         render: (row) => {
           const staff = isStaffRole(user?.role);
           const permitted =
             !staff || isHod(user?.role) || row.createdBy === user?._id;
           return (
-            <div className="flex items-center justify-center gap-1">
+            <div className="commission-actions flex items-center justify-center gap-1">
               <RowActions
                 onView={() =>
                   navigate(
@@ -594,7 +617,7 @@ export default function CommissionEntryPage() {
               />
               <button
                 type="button"
-                className="btn-secondary text-xs py-1.5 px-2"
+                className="btn-secondary whitespace-nowrap text-xs py-1.5 px-2"
                 onClick={() => setSelected(row)}
               >
                 Process
@@ -699,6 +722,7 @@ export default function CommissionEntryPage() {
         </button>
       </div>
       <DataTable
+        className="commission-table-card"
         columns={columns}
         data={rows}
         loading={isLoading || (!scope.ready && !scope.isError)}

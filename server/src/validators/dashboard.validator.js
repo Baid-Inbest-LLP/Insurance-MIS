@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { date } from './transaction.validator.js';
 import { objectId } from './common.validator.js';
 import { SOURCES } from '../constants/transactions.js';
+import { TRANSACTION_KINDS } from '../constants/transactions.js';
 
 export const DASHBOARD_SECTIONS = ['overview', 'monthly', 'products', 'companies', 'sources', 'offices', 'business-types', 'recent', 'years', 'commission-status', 'monthly-commission', 'od-tp-commission'];
 
@@ -11,6 +12,7 @@ export const DASHBOARD_SECTIONS = ['overview', 'monthly', 'products', 'companies
 export const dashboardQuerySchema = z
   .object({
     department: objectId('department').optional(),
+    kind: z.enum(Object.values(TRANSACTION_KINDS)).optional(),
     from: date('From date').optional(),
     to: date('To date').optional(),
     branch: objectId('branch').optional(),

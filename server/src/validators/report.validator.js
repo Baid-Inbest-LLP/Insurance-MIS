@@ -11,6 +11,7 @@ export const reportQuerySchema = z
     to: date('To date').optional(),
     branch: objectId('branch').optional(),
     lob: objectId('line of business').optional(),
+    policyType: objectId('type of policy').optional(),
     insurer: objectId('insurer').optional(),
     businessType: objectId('business type').optional(),
     agent: objectId('agent').optional(),

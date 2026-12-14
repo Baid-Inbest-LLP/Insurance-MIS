@@ -1,5 +1,5 @@
 import { Agent, Branch, Department, Master, Transaction } from '../models/index.js';
-import { MASTER_FIELDS } from '../constants/transactions.js';
+import { MASTER_FIELDS, TRANSACTION_KINDS } from '../constants/transactions.js';
 import { ROLES, isStaffRole } from '../constants/roles.js';
 import { assertCanWorkIn, canViewCommission } from './transaction.service.js';
 import { toObjectId } from '../utils/mongoAggregation.js';
@@ -30,11 +30,25 @@ const NORMALIZED_PRODUCT_TYPE = {
 
 const normalizedProductType = (value) => String(value).trim().toUpperCase();
 
+const permittedDepartmentKinds = async (actor) => {
+  if (!isStaffRole(actor.role)) return new Set(Object.values(TRANSACTION_KINDS));
+  const departments = await Department.find({ _id: { $in: actor.departments }, isActive: true })
+    .select('code')
+    .lean();
+  return new Set(departments.map((department) => String(department.code).trim().toLowerCase()));
+};
+
 // Dashboard filters are query-string input, including drill-down URLs. Verify
 // referenced records before aggregating so an inactive or cross-department
 // value produces a useful validation error rather than a plausible empty chart.
 const assertValidDashboardFilters = async ({ actor, filters }) => {
   if (filters.department) assertCanWorkIn(actor, filters.department);
+
+  if (filters.kind) {
+    const permittedKinds = await permittedDepartmentKinds(actor);
+    if (!permittedKinds.has(filters.kind))
+      throw ApiError.forbidden('You do not have access to this insurance type');
+  }
 
   const requestedMasterFields = Object.keys(MASTER_FIELDS).filter((field) => Boolean(filters[field]));
   const permittedDepartmentIds = filters.department
@@ -151,6 +165,7 @@ const dashboardMatch = (actor, filters) => {
         .map((field) => [field, toObjectId(filters[field])]),
     ),
     ...(filters.source && { source: filters.source }),
+    ...(filters.kind && { kind: filters.kind }),
     ...(filters.productType && {
       $expr: { $eq: [NORMALIZED_PRODUCT_TYPE, normalizedProductType(filters.productType)] },
     }),
@@ -167,28 +182,29 @@ const dashboardContext = (actor, filters) => ({
 const contextDepartmentIds = async ({ departmentIds, match }) =>
   departmentIds.length ? departmentIds : Transaction.distinct('department', match);
 
-const groupBy = (field, extra = {}) => [
+const groupBy = (field, extra = {}, sortField = 'premium') => [
   { $group: { _id: `$${field}`, policies: { $sum: 1 }, premium: { $sum: '$premium' }, ...extra } },
-  { $sort: { premium: -1, _id: 1 } },
+  { $sort: { [sortField]: -1, _id: 1 } },
 ];
 
-const groupProductTypes = [
-  {
-    $group: {
-      _id: NORMALIZED_PRODUCT_TYPE,
-      // Retain a readable, deterministic spelling for the chart label while
-      // grouping comparisons by the normalized key above.
-      name: {
-        $min: {
-          $trim: { input: { $ifNull: ['$productType', ''] } },
+const groupProductTypes = ({ includeCommission = false, sortField = 'premium' } = {}) => [
+    {
+      $group: {
+        _id: NORMALIZED_PRODUCT_TYPE,
+        // Retain a readable, deterministic spelling for the chart label while
+        // grouping comparisons by the normalized key above.
+        name: {
+          $min: {
+            $trim: { input: { $ifNull: ['$productType', ''] } },
+          },
         },
+        policies: { $sum: 1 },
+        premium: { $sum: '$premium' },
+        ...(includeCommission && { commission: { $sum: COMMISSION_AMOUNT } }),
       },
-      policies: { $sum: 1 },
-      premium: { $sum: '$premium' },
     },
-  },
-  { $sort: { premium: -1, _id: 1 } },
-];
+    { $sort: { [sortField]: -1, _id: 1 } },
+  ];
 
 const productTypeRows = (groups) =>
   groups.map((group) => ({
@@ -197,6 +213,7 @@ const productTypeRows = (groups) =>
     isDrillable: Boolean(group._id),
     policies: group.policies,
     premium: round(group.premium),
+    ...(group.commission !== undefined && { commission: round(group.commission) }),
   }));
 
 const mapNames = async (departmentIds, masterField, ids) => {
@@ -251,13 +268,27 @@ export const getDashboardSection = async ({ actor, filters }) => {
   if (section === 'overview') {
     const [summary] = await Transaction.aggregate([
       { $match: match },
-      { $group: { _id: null, policies: { $sum: 1 }, premium: { $sum: '$premium' }, commission: { $sum: COMMISSION_AMOUNT }, clients: { $addToSet: NORMALIZED_CLIENT_NAME } } },
+      { $group: {
+        _id: null,
+        policies: { $sum: 1 },
+        premium: { $sum: '$premium' },
+        netPremium: { $sum: '$netPremium' },
+        commission: { $sum: COMMISSION_AMOUNT },
+        receivedCommission: { $sum: { $cond: [{ $eq: ['$commission.status', 'received'] }, COMMISSION_AMOUNT, 0] } },
+        pendingCommission: { $sum: { $cond: [{ $eq: ['$commission.status', 'pending'] }, COMMISSION_AMOUNT, 0] } },
+        commissionEntries: { $sum: { $cond: [{ $ne: ['$commission', null] }, 1, 0] } },
+        clients: { $addToSet: NORMALIZED_CLIENT_NAME },
+      } },
     ]);
     return withMeta({ kpis: {
       policies: summary?.policies ?? 0,
       premium: round(summary?.premium),
+      netPremium: round(summary?.netPremium),
       activeClientNames: summary?.clients?.filter(Boolean).length ?? 0,
       ...(includeCommission && { commission: round(summary?.commission) }),
+      ...(includeCommission && { receivedCommission: round(summary?.receivedCommission) }),
+      ...(includeCommission && { pendingCommission: round(summary?.pendingCommission) }),
+      ...(includeCommission && { commissionEntries: summary?.commissionEntries ?? 0 }),
     } });
   }
 
@@ -318,41 +349,127 @@ export const getDashboardSection = async ({ actor, filters }) => {
   }
 
   if (section === 'products') {
-    const groups = await Transaction.aggregate([{ $match: match }, ...groupProductTypes]);
+    const commissionView = includeCommission;
+    if (filters.kind === TRANSACTION_KINDS.LI) {
+      const groups = await Transaction.aggregate([
+        { $match: match },
+        ...groupBy('policyType', commissionView ? { commission: { $sum: COMMISSION_AMOUNT } } : {}, commissionView ? 'commission' : 'premium'),
+      ]);
+      const names = await mapNames(await contextDepartmentIds({ departmentIds, match }), 'policyType', groups.map((group) => group._id));
+      return withMeta({ productTypes: namedRows(groups, names, { includeCommission: commissionView }) });
+    }
+    const groups = await Transaction.aggregate([
+      { $match: match },
+      ...groupProductTypes({ includeCommission: commissionView, sortField: commissionView ? 'commission' : 'premium' }),
+    ]);
     return withMeta({ productTypes: productTypeRows(groups) });
   }
 
   if (section === 'sources') {
-    const groups = await Transaction.aggregate([{ $match: match }, ...groupBy('source')]);
-    return withMeta({ sources: groups.map((group) => ({ id: group._id || null, name: group._id || 'Unspecified', isDrillable: Boolean(group._id), policies: group.policies, premium: round(group.premium) })) });
+    const commissionView = includeCommission;
+    const groups = await Transaction.aggregate([
+      { $match: match },
+      ...groupBy(
+        'source',
+        commissionView ? { commission: { $sum: COMMISSION_AMOUNT } } : {},
+        commissionView ? 'commission' : 'premium',
+      ),
+    ]);
+    return withMeta({ sources: groups.map((group) => ({
+      id: group._id || null,
+      name: group._id || 'Unspecified',
+      isDrillable: Boolean(group._id),
+      policies: group.policies,
+      premium: round(group.premium),
+      ...(commissionView && { commission: round(group.commission) }),
+    })) });
   }
 
   if (section === 'companies' || section === 'business-types') {
     const field = section === 'companies' ? 'insurer' : 'businessType';
+    const commissionView = includeCommission;
+    const showCommission = includeCompanyCommission || commissionView;
     const groups = await Transaction.aggregate([
       { $match: match },
       ...groupBy(
         field,
-        section === 'companies' && includeCompanyCommission
+        showCommission
           ? { commission: { $sum: COMMISSION_AMOUNT } }
           : {},
+        commissionView ? 'commission' : 'premium',
       ),
     ]);
     const names = await mapNames(await contextDepartmentIds({ departmentIds, match }), field, groups.map((group) => group._id));
     return withMeta({
       [section === 'companies' ? 'insurers' : 'businessTypes']: namedRows(groups, names, {
-        includeCommission: section === 'companies' && includeCompanyCommission,
+        includeCommission: showCommission,
       }),
     });
   }
 
   if (section === 'offices') {
-    const groups = await Transaction.aggregate([{ $match: match }, ...groupBy('branch')]);
+    const commissionView = includeCommission;
+    const groups = await Transaction.aggregate([
+      { $match: match },
+      ...groupBy(
+        'branch',
+        commissionView ? { commission: { $sum: COMMISSION_AMOUNT } } : {},
+        commissionView ? 'commission' : 'premium',
+      ),
+    ]);
     const branches = await Branch.find({ _id: { $in: groups.map((group) => group._id).filter(Boolean) } }).select('label').lean();
-    return withMeta({ offices: namedRows(groups, new Map(branches.map((branch) => [String(branch._id), branch.label]))) });
+    return withMeta({ offices: namedRows(
+      groups,
+      new Map(branches.map((branch) => [String(branch._id), branch.label])),
+      { includeCommission: commissionView },
+    ) });
   }
 
   if (section === 'recent') {
+    if (includeCommission) {
+      const recent = await Transaction.aggregate([
+        { $match: { ...match, $or: [
+          { 'commissionWorkflow.entryStatus': 'entered' },
+          { 'commissionWorkflow.paymentStatus': 'received' },
+          { 'commission.status': { $in: ['pending', 'received'] } },
+        ] } },
+        { $addFields: {
+          activityDate: {
+            $cond: [
+              { $eq: ['$commissionWorkflow.paymentStatus', 'received'] },
+              '$commissionWorkflow.receivedDate',
+              { $ifNull: ['$commissionWorkflow.entryDate', '$updatedAt'] },
+            ],
+          },
+        } },
+        { $sort: { activityDate: -1, _id: -1 } },
+        { $limit: 8 },
+        { $project: {
+          policyDate: 1,
+          policyNo: 1,
+          clientName: 1,
+          insurer: 1,
+          premium: 1,
+          commission: 1,
+          commissionWorkflow: 1,
+          activityDate: 1,
+        } },
+      ]);
+      const allDepartmentIds = await contextDepartmentIds({ departmentIds, match });
+      const insurers = await mapNames(allDepartmentIds, 'insurer', recent.map((row) => row.insurer));
+      return withMeta({ recentCommissionEntries: recent.map((row) => ({
+        _id: row._id,
+        policyNo: row.policyNo,
+        clientName: row.clientName,
+        policyDate: row.policyDate,
+        activityDate: row.activityDate,
+        insurer: insurers.get(String(row.insurer)) ?? 'Unspecified',
+        commission: round(row.commission?.totalCommission ?? row.commission?.amount),
+        status: row.commissionWorkflow?.paymentStatus === 'received' || row.commission?.status === 'received'
+          ? 'Received'
+          : 'Commission entered',
+      })) });
+    }
     const recent = await Transaction.find(match).select('policyDate policyNo clientName premium insurer branch source').sort({ policyDate: -1, _id: -1 }).limit(8).lean();
     const allDepartmentIds = await contextDepartmentIds({ departmentIds, match });
     const [insurers, branches] = await Promise.all([
@@ -419,7 +536,7 @@ export const getDashboard = async ({ actor, filters }) => {
       Transaction.aggregate([{ $match: match }, ...groupBy('branch')]),
       Transaction.aggregate([{ $match: match }, ...groupBy('source')]),
       Transaction.aggregate([{ $match: match }, ...groupBy('businessType')]),
-      Transaction.aggregate([{ $match: match }, ...groupProductTypes]),
+      Transaction.aggregate([{ $match: match }, ...groupProductTypes()]),
       Transaction.find(match)
         .select('policyDate policyNo clientName premium insurer branch source')
         .sort({ policyDate: -1, _id: -1 })

@@ -100,7 +100,8 @@ const transactionSchema = new mongoose.Schema(
 
     insurer: masterItemId(),
     businessType: masterItemId(),
-    lob: masterItemId(),
+    lob: masterItemId({ required: false }),
+    policyType: masterItemId({ required: false }),
     // Optional, department-controlled attribution values. They are optional so
     // existing policies remain valid after the feature is enabled.
     groupName: masterItemId({ required: false }),

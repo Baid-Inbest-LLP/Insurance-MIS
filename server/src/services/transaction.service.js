@@ -15,7 +15,7 @@ import { MASTER_FIELDS, TRANSACTION_KINDS } from "../constants/transactions.js";
 import { assertActiveDepartments } from "./department.service.js";
 
 // Fields a user may leave empty; an update that leaves one out clears it.
-const SHARED_OPTIONAL_FIELDS = ["agent", "officeCode", "reference", "productType", "groupName", "bqp"];
+const SHARED_OPTIONAL_FIELDS = ["agent", "officeCode", "reference", "productType", "policyType", "groupName", "bqp"];
 const OPTIONAL_FIELDS = {
 	[TRANSACTION_KINDS.GI]: [
 		...SHARED_OPTIONAL_FIELDS,
@@ -35,7 +35,7 @@ const OPTIONAL_FIELDS = {
 const CREATION_AUDIT_FIELDS = {
 	shared: [
 		"department", "branch", "insurerAddress", "officeCode", "policyDate", "entryDate",
-		"policyNo", "clientName", "insurer", "businessType", "lob", "groupName", "bqp",
+		"policyNo", "clientName", "insurer", "businessType", "lob", "policyType", "groupName", "bqp",
 		"productType", "agent", "source", "netPremium", "gst", "premium", "reference",
 	],
 	[TRANSACTION_KINDS.GI]: [
@@ -52,12 +52,12 @@ const CREATION_AUDIT_FIELDS = {
 // They may only be changed through the audited correction workflow after entry.
 const FINANCIAL_POLICY_FIELDS = {
 	[TRANSACTION_KINDS.GI]: [
-		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob",
+		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob", "policyType",
 		"productType", "agent", "source", "netPremium", "gst", "premium",
 		"policyPeriodFrom", "policyPeriodTo", "odPremium", "thirdPartyCover", "agentStampDuty",
 	],
 	[TRANSACTION_KINDS.LI]: [
-		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob",
+		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob", "policyType",
 		"productType", "agent", "source", "netPremium", "gst", "premium",
 		"commencementDate", "paymentTermYears", "policyTermYears", "frequency", "actualPaymentDate",
 		"premiumPerMonth", "sumAssured",
@@ -79,7 +79,7 @@ const AUDIT_FIELD_LABELS = {
 	department: "Department", entryDate: "Entry date",
 	policyDate: "Policy date", policyNo: "Policy number", clientName: "Client name",
 	insurerAddress: "Insurer address", officeCode: "Office code", branch: "Branch",
-	insurer: "Insurer", businessType: "Business type", lob: "LOB", productType: "Product type",
+	insurer: "Insurer", businessType: "Business type", lob: "LOB", policyType: "Type of policy", productType: "Product type",
 	groupName: "Group name", bqp: "BQP", agent: "Agent", source: "Source", reference: "Reference",
 	netPremium: "Net premium", gst: "GST", premium: "Premium", odPremium: "OD premium",
 	thirdPartyCover: "Third-party cover", agentStampDuty: "Agent stamp duty",
@@ -167,7 +167,7 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob groupName bqp source premium createdBy";
+	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source netPremium gst premium createdBy";
 const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
 const COMMISSION_LIST_PROJECTION = {
 	kind: 1,
@@ -179,10 +179,13 @@ const COMMISSION_LIST_PROJECTION = {
 	insurer: 1,
 	businessType: 1,
 	lob: 1,
+	policyType: 1,
 	groupName: 1,
 	bqp: 1,
 	source: 1,
 	premium: 1,
+	netPremium: 1,
+	gst: 1,
 	createdBy: 1,
 	commission: 1,
 	commissionWorkflow: 1,
@@ -385,6 +388,7 @@ const toListItem = ({ branch, createdBy, commission, commissionWorkflow, ...tran
 		insurer: masterItem(transaction, "insurer", names, transaction.department),
 		businessType: masterItem(transaction, "businessType", names, transaction.department),
 		lob: masterItem(transaction, "lob", names, transaction.department),
+		policyType: masterItem(transaction, "policyType", names, transaction.department),
 		groupName: masterItem(transaction, "groupName", names, transaction.department),
 		bqp: masterItem(transaction, "bqp", names, transaction.department),
 	};
@@ -408,7 +412,7 @@ const hydrate = async (transactions, { populate, toDto }) => {
 };
 
 // Staff only see their own departments; admin and superadmin see all.
-export const listTransactions = async ({ actor, filters }) => {
+export const listTransactions = async ({ actor, filters, exportAll = false }) => {
 	const { page, limit, search, from, to, kind, department } = filters;
 	const includeCommission = canViewCommission(actor);
 	const query = { deletedAt: null };
@@ -427,7 +431,7 @@ export const listTransactions = async ({ actor, filters }) => {
 		query.department = department;
 	}
 	if (kind) query.kind = kind;
-	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
+	for (const field of ["branch", "insurer", "businessType", "lob", "policyType", "groupName", "bqp", "agent", "source"])
 		if (filters[field]) query[field] = filters[field];
 	// Dashboard product categories use a trimmed, case-insensitive key. Keep
 	// drill-downs correct for legacy policies whose free-text product type used
@@ -451,7 +455,7 @@ export const listTransactions = async ({ actor, filters }) => {
 	const [total, transactions] = await Promise.all([
 		Transaction.countDocuments(query),
 		Transaction.find(query)
-			.select(includeCommission ? COMMISSION_LIST_FIELDS : LIST_FIELDS)
+			.select(exportAll ? undefined : (includeCommission ? COMMISSION_LIST_FIELDS : LIST_FIELDS))
 			.sort({ policyDate: -1, _id: -1 })
 			.skip((page - 1) * limit)
 			.limit(limit)
@@ -465,6 +469,17 @@ export const listTransactions = async ({ actor, filters }) => {
 		}),
 		pagination: { page, pages: Math.ceil(total / limit) || 1, total, limit },
 	};
+};
+
+// Policy exports intentionally reuse the exact visibility and filter query used by the table,
+// but fetch every matching record and all policy fields for a complete workbook.
+export const exportTransactions = async ({ actor, filters }) => {
+	const result = await listTransactions({
+		actor,
+		filters: { ...filters, page: 1, limit: 10000 },
+		exportAll: true,
+	});
+	return result.items;
 };
 
 export const getTransaction = async ({ id, actor }) => {
@@ -725,7 +740,7 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 		baseQuery.department = department ? objectId(department) : { $in: actor.departments };
 	} else if (department) baseQuery.department = objectId(department);
 	if (kind) baseQuery.kind = kind;
-	for (const field of ["branch", "insurer", "businessType", "lob", "groupName", "bqp", "agent", "source"])
+	for (const field of ["branch", "insurer", "businessType", "lob", "policyType", "groupName", "bqp", "agent", "source"])
 		if (filters[field]) baseQuery[field] = field === "source" ? filters[field] : objectId(filters[field]);
 	if (approvalStatus) {
 		const legacyApproval = approvalStatus === "pending_approval"

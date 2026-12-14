@@ -170,7 +170,7 @@ export default function TransactionDetailPage() {
         <Stat label="Premium">{money(t.premium)}</Stat>
         <Stat label="Policy Date">{date(t.policyDate)}</Stat>
         <Stat label="Insurer">{t.insurer?.name}</Stat>
-        <Stat label="Line of Business">{t.lob?.name}</Stat>
+        <Stat label={isGi ? "Line of Business" : "Type of Policy"}>{isGi ? t.lob?.name : t.policyType?.name}</Stat>
       </div>
 
       <Section title="Policy">
@@ -183,7 +183,7 @@ export default function TransactionDetailPage() {
         <Detail label="Insurer Address">{t.insurerAddress}</Detail>
         <Detail label="Office Code">{t.officeCode}</Detail>
         <Detail label="Business Type">{t.businessType?.name}</Detail>
-        <Detail label="Line of Business">{t.lob?.name}</Detail>
+        {isGi ? <Detail label="Line of Business">{t.lob?.name}</Detail> : <Detail label="Type of Policy">{t.policyType?.name}</Detail>}
         <Detail label="Group Name">{t.groupName?.name}</Detail>
         <Detail label="Product Type">{t.productType}</Detail>
         <Detail label="Agent">{t.agent?.name}</Detail>

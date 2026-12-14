@@ -15,6 +15,48 @@ export const listTransactions = asyncHandler(async (req, res) => {
   ApiResponse.paginated(res, items, pagination);
 });
 
+export const exportTransactions = asyncHandler(async (req, res) => {
+  const rows = await transactionService.exportTransactions({
+    actor: req.user,
+    filters: req.validated.query,
+  });
+  const workbook = buildBrandedWorkbook({
+    sheetName: "Policies",
+    title: "Policy Register",
+    meta: ["Complete filtered policy dataset"],
+    columns: [
+      { header: "Policy Date", key: "policyDate", width: 14 },
+      { header: "Policy No.", key: "policyNo", width: 24 },
+      { header: "Client Name", key: "clientName", width: 28 },
+      { header: "Insurance Type", key: "kind", width: 14 },
+      { header: "Insurer", key: "insurer", width: 24 },
+      { header: "Type of Policy", key: "policyType", width: 22 },
+      { header: "Business Type", key: "businessType", width: 20 },
+      { header: "LOB", key: "lob", width: 20 },
+      { header: "Branch", key: "branch", width: 16 },
+      { header: "Office Code", key: "officeCode", width: 16 },
+      { header: "Source", key: "source", width: 16 },
+      { header: "Net Premium", key: "netPremium", width: 16 },
+      { header: "GST", key: "gst", width: 14 },
+      { header: "Premium", key: "premium", width: 16 },
+      { header: "Product Type", key: "productType", width: 22 },
+      { header: "Commission", key: "commission", width: 16 },
+    ],
+    rows: rows.map((row) => ({
+      ...row,
+      policyDate: row.policyDate?.toISOString?.().slice(0, 10) ?? row.policyDate,
+      kind: row.kind?.toUpperCase(),
+      insurer: row.insurer?.name ?? "",
+      policyType: row.policyType?.name ?? "",
+      businessType: row.businessType?.name ?? "",
+      lob: row.lob?.name ?? "",
+      branch: row.branch?.code ?? "",
+      commission: row.commission?.totalCommission ?? row.commission?.amount ?? "",
+    })),
+  });
+  sendWorkbook(res, workbook, "policy-register.xlsx");
+});
+
 // Returns one transaction with master item names filled in.
 export const getTransaction = asyncHandler(async (req, res) => {
   const { id } = req.validated.params;

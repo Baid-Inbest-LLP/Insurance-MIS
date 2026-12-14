@@ -106,7 +106,8 @@ const sharedFields = {
   clientName: text('Client name', 120),
   insurer: objectId('insurer'),
   businessType: objectId('business type'),
-  lob: objectId('line of business'),
+  lob: z.preprocess(emptyToUndefined, objectId('line of business').optional()),
+  policyType: z.preprocess(emptyToUndefined, objectId('type of policy').optional()),
   groupName: z.preprocess(emptyToUndefined, objectId('group name').optional()),
   bqp: z.preprocess(emptyToUndefined, objectId('Broker Qualified Person').optional()),
   productType: optionalText('Product type', 100),
@@ -121,6 +122,7 @@ const sharedFields = {
 const giSchema = z.object({
   ...sharedFields,
   kind: z.literal(TRANSACTION_KINDS.GI),
+  lob: objectId('line of business'),
   clientGst: z.preprocess(
     emptyToUndefined,
     z
@@ -153,6 +155,7 @@ const giSchema = z.object({
 const liSchema = z.object({
   ...sharedFields,
   kind: z.literal(TRANSACTION_KINDS.LI),
+  policyType: objectId('type of policy'),
   dateOfBirth: date('Date of birth'),
   commencementDate: date('Date of commencement'),
   paymentTermYears: years('Payment term'),
@@ -255,6 +258,7 @@ export const commissionEntryQuerySchema = z.object({
   insurer: objectId('insurer').optional(),
   businessType: objectId('business type').optional(),
   lob: objectId('line of business').optional(),
+  policyType: objectId('type of policy').optional(),
   groupName: objectId('group name').optional(),
   bqp: objectId('Broker Qualified Person').optional(),
   agent: objectId('agent').optional(),
@@ -287,7 +291,8 @@ export const listTransactionsQuerySchema = z
     branch: objectId('branch').optional(),
     insurer: objectId('insurer').optional(),
     businessType: objectId('business type').optional(),
-    lob: objectId('line of business').optional(),
+  lob: objectId('line of business').optional(),
+  policyType: objectId('type of policy').optional(),
     groupName: objectId('group name').optional(),
     bqp: objectId('Broker Qualified Person').optional(),
     agent: objectId('agent').optional(),

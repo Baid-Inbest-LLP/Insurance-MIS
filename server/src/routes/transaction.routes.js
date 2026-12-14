@@ -21,9 +21,14 @@ const router = Router();
 router.use(authenticate);
 
 router.get(
-	"/",
+"/",
 	validate(listTransactionsQuerySchema, "query"),
 	transactions.listTransactions,
+);
+router.get(
+	"/export",
+	validate(listTransactionsQuerySchema, "query"),
+	transactions.exportTransactions,
 );
 router.post(
 	"/extract-policy",
