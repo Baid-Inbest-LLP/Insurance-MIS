@@ -444,11 +444,15 @@ function DashboardPanel({
 function Overview({
   onDrillDown,
   years,
+  isLifeUser = false,
   commissionFirst = false,
   commissionEmployee = false,
 }) {
   const [period, setPeriod] = useDashboardPeriod("overview");
-  const params = useMemo(() => nonEmptyParams(periodParams(period)), [period]);
+  const params = useMemo(
+    () => nonEmptyParams({ ...periodParams(period), ...(isLifeUser && { kind: "li" }) }),
+    [period, isLifeUser],
+  );
   const overviewQuery = useDashboard(
     { ...params, section: "overview" },
   );
@@ -569,7 +573,10 @@ export default function HomePage() {
   const [recentMetric, setRecentMetric] = useState("premium");
   const setChartMetric = (chart, metric) =>
     setChartMetrics((current) => ({ ...current, [chart]: metric }));
-  const yearsQuery = useDashboard({ section: "years" });
+  const yearsQuery = useDashboard({
+    section: "years",
+    ...(isLifeUser && { kind: "li" }),
+  });
   const years = yearsQuery.data?.years ?? [];
   const drillDown = (params, extra = {}) =>
     navigate(
@@ -588,7 +595,7 @@ export default function HomePage() {
 
   return (
     <div className={`space-y-4 ${isCommissionEmployee ? "dashboard-commission-view" : ""}`}>
-      <Overview commissionFirst={isCommissionEmployee} commissionEmployee={isCommissionEmployee} onDrillDown={drillDown} years={years} />
+      <Overview isLifeUser={isLifeUser} commissionFirst={isCommissionEmployee} commissionEmployee={isCommissionEmployee} onDrillDown={drillDown} years={years} />
       {isCommissionEmployee && commissionDashboards}
       <div className="dashboard-grid-trend-company">
         <DashboardPanel

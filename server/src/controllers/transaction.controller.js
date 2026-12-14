@@ -4,6 +4,7 @@ import { ApiError } from "../utils/ApiError.js";
 import * as transactionService from "../services/transaction.service.js";
 import * as policyExtractionService from "../services/policyExtraction.service.js";
 import { buildBrandedWorkbook, sendWorkbook } from "../utils/excel.js";
+import { reportBranding, reportMeta } from "../utils/reportBranding.js";
 
 // Lists transactions the user can see, newest policy date first.
 export const listTransactions = asyncHandler(async (req, res) => {
@@ -23,7 +24,8 @@ export const exportTransactions = asyncHandler(async (req, res) => {
   const workbook = buildBrandedWorkbook({
     sheetName: "Policies",
     title: "Policy Register",
-    meta: ["Complete filtered policy dataset"],
+    branding: reportBranding,
+    meta: reportMeta(req.validated.query),
     columns: [
       { header: "Policy Date", key: "policyDate", width: 14 },
       { header: "Policy No.", key: "policyNo", width: 24 },
@@ -148,9 +150,8 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
   const workbook = buildBrandedWorkbook({
     sheetName: tab === "completed-entry" ? "Commission Entered" : "Pending",
     title,
-    meta: [
-      `Policy Date: ${req.validated.query.from?.toISOString().slice(0, 10) ?? "All"} to ${req.validated.query.to?.toISOString().slice(0, 10) ?? "Today"}`,
-    ],
+    branding: reportBranding,
+    meta: reportMeta(req.validated.query),
     columns: [
       { header: "Policy No.", key: "policyNo", width: 24 },
       { header: "Client", key: "clientName", width: 28 },

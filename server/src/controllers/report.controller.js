@@ -12,48 +12,8 @@ import {
   sendPdf,
 } from "../utils/pdf.js";
 import { canViewCommission } from "../services/transaction.service.js";
-import { fileURLToPath } from "url";
 import { getFinancialYear } from "../utils/financialYear.js";
-
-const reportAsset = (name) =>
-  fileURLToPath(new URL(`../../assets/${name}`, import.meta.url));
-
-const reportBranding = {
-  companyName: "Insurance MIS",
-  // Used only when a report has no selected company/reporting entity. Normal
-  // exports replace this with `report.companyInfo` from the Company schema.
-  companyInfo: {
-    code: "BSIBPL",
-    name: "BAID SOLUTIONS INSURANCE BROKING PVT LTD",
-    cinOrLlp: "U51909WB2012PTC172393",
-    registrationNumber: "831",
-    gst: "19AAECB8825F1ZJ",
-  },
-  centerLogo: {
-    filename: reportAsset("shree_red.png"),
-    extension: "png",
-    width: 58,
-    height: 58,
-  },
-  rightLogo: {
-    filename: reportAsset("Inbest_Logo(Blue).png"),
-    extension: "png",
-    width: 134,
-    height: 98,
-  },
-};
-
-const reportMeta = (filters) => {
-  const dateRange = [filters.from, filters.to]
-    .filter(Boolean)
-    .map((date) => date.toISOString().slice(0, 10))
-    .join(" to ");
-  return [
-    dateRange
-      ? `Policy Date: ${dateRange}`
-      : `Date: ${new Date().toISOString().slice(0, 10)}`,
-  ];
-};
+import { reportBranding, reportMeta } from "../utils/reportBranding.js";
 
 const agentReportPeriod = (filters) => {
   const format = (date) =>
