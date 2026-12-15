@@ -1,8 +1,9 @@
-import { Agent, Branch, Company, Department, Master, Transaction } from "../models/index.js";
+import { Agent, Branch, Department, Master, Transaction } from "../models/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { toObjectId } from "../utils/mongoAggregation.js";
 import { COMMISSION_STATUSES, MASTER_FIELDS } from "../constants/transactions.js";
 import { assertCanWorkIn, canViewCommission } from "./transaction.service.js";
+import { resolveReportCompanyInfo } from "../utils/reportBranding.js";
 
 const round = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
 
@@ -31,53 +32,6 @@ const branchNames = async ({ ids }) => {
 const agentNames = async ({ ids }) => {
 	const agents = await Agent.find({ _id: { $in: ids } }).select("name").lean();
 	return new Map(agents.map((agent) => [String(agent._id), agent.name]));
-};
-
-// Keep the company identity used by every PDF in one shape. `taxId` was the
-// original GST field, so retain it as a fallback for existing company records.
-const toCompanyInfo = (company) =>
-	company
-		? {
-				name: company.name,
-				code: company.code || company.name,
-				cinOrLlp: company.cinOrLlp || "",
-				registrationNumber: company.irdaiNumber || "",
-				gst: company.gst || company.taxId || "",
-			}
-		: null;
-
-const COMPANY_INFO_FIELDS = "name code taxId gst cinOrLlp irdaiNumber";
-
-// Consolidated reports need one declared legal entity instead of losing their
-// header whenever their rows span companies. The oldest active company remains
-// a deterministic compatibility fallback until an administrator selects the
-// reporting company in Control Centre.
-const reportingCompanyInfo = async () => {
-	let company = await Company.findOne({ isActive: true, isReportingEntity: true })
-		.sort({ updatedAt: -1 })
-		.select(COMPANY_INFO_FIELDS)
-		.lean();
-	if (!company) {
-		company = await Company.findOne({ isActive: true })
-			.sort({ createdAt: 1, _id: 1 })
-			.select(COMPANY_INFO_FIELDS)
-			.lean();
-	}
-	return toCompanyInfo(company);
-};
-
-const companyInfoForBranches = async (branchIds) => {
-	const ids = [...new Set(branchIds.filter(Boolean).map(String))];
-	if (!ids.length) return null;
-
-	const branches = await Branch.find({ _id: { $in: ids } }).select("company").lean();
-	const companyIds = [...new Set(branches.map((branch) => branch.company && String(branch.company)).filter(Boolean))];
-	if (companyIds.length !== 1) return reportingCompanyInfo();
-
-	const company = await Company.findById(companyIds[0])
-		.select(COMPANY_INFO_FIELDS)
-		.lean();
-	return toCompanyInfo(company);
 };
 
 // A report filter is user-controlled query-string input. Validate referenced
@@ -156,7 +110,7 @@ export const getAgentClientWiseReport = async ({ actor, filters }) => {
 		Department.findById(filters.department).select("code").lean(),
 	]);
 	const branches = new Map(branchDocs.map((branch) => [String(branch._id), branch.label]));
-	const companyInfo = await companyInfoForBranches(branchIds);
+	const companyInfo = await resolveReportCompanyInfo(branchIds);
 
 	const rows = groups
 		.map(({ _id, policies, premium }) => ({
@@ -229,7 +183,7 @@ const summarize = async ({ actor, filters, groupField, loadNames, sums, scope = 
 	]);
 
 	const names = await loadNames({ department: filters.department, ids: groups.map((group) => group._id) });
-	const companyInfo = await companyInfoForBranches(groups.flatMap((group) => group.branchIds));
+	const companyInfo = await resolveReportCompanyInfo(groups.flatMap((group) => group.branchIds));
 	const fields = Object.keys(sums);
 
 	const rows = groups

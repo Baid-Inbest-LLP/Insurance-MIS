@@ -4,7 +4,11 @@ import { ApiError } from "../utils/ApiError.js";
 import * as transactionService from "../services/transaction.service.js";
 import * as policyExtractionService from "../services/policyExtraction.service.js";
 import { buildBrandedWorkbook, sendWorkbook } from "../utils/excel.js";
-import { reportBranding, reportMeta } from "../utils/reportBranding.js";
+import {
+  reportBranding,
+  reportMeta,
+  resolveReportCompanyInfo,
+} from "../utils/reportBranding.js";
 
 // Lists transactions the user can see, newest policy date first.
 export const listTransactions = asyncHandler(async (req, res) => {
@@ -21,10 +25,16 @@ export const exportTransactions = asyncHandler(async (req, res) => {
     actor: req.user,
     filters: req.validated.query,
   });
+  const companyInfo = await resolveReportCompanyInfo(
+    rows.map((row) => row.branch?._id),
+  );
   const workbook = buildBrandedWorkbook({
     sheetName: "Policies",
     title: "Policy Register",
-    branding: reportBranding,
+    branding: {
+      ...reportBranding,
+      companyInfo: companyInfo || reportBranding.companyInfo,
+    },
     meta: reportMeta(req.validated.query),
     columns: [
       { header: "Policy Date", key: "policyDate", width: 14 },
@@ -146,11 +156,17 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
     actor: req.user,
     filters: req.validated.query,
   });
+  const companyInfo = await resolveReportCompanyInfo(
+    rows.map((row) => row.branch?._id),
+  );
   const title = tab === "completed-entry" ? "Commission Entered Policies" : "Pending Commission Policies";
   const workbook = buildBrandedWorkbook({
     sheetName: tab === "completed-entry" ? "Commission Entered" : "Pending",
     title,
-    branding: reportBranding,
+    branding: {
+      ...reportBranding,
+      companyInfo: companyInfo || reportBranding.companyInfo,
+    },
     meta: reportMeta(req.validated.query),
     columns: [
       { header: "Policy No.", key: "policyNo", width: 24 },
