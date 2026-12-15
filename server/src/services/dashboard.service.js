@@ -8,6 +8,22 @@ import { ApiError } from '../utils/ApiError.js';
 
 const round = (value) => Math.round(((value ?? 0) + Number.EPSILON) * 100) / 100;
 const COMMISSION_AMOUNT = { $ifNull: ['$commission.totalCommission', '$commission.amount'] };
+// Workflow payment status is authoritative for new entries. Fall back to the
+// legacy embedded status so older records remain visible until migration is
+// complete.
+const COMMISSION_PAYMENT_STATUS = {
+  $ifNull: ['$commissionWorkflow.paymentStatus', '$commission.status'],
+};
+const RECEIVED_COMMISSION_AMOUNT = {
+  $cond: [{ $eq: [COMMISSION_PAYMENT_STATUS, 'received'] }, COMMISSION_AMOUNT, 0],
+};
+const PENDING_COMMISSION_AMOUNT = {
+  $cond: [
+    { $in: [COMMISSION_PAYMENT_STATUS, ['pending_payment', 'pending']] },
+    COMMISSION_AMOUNT,
+    0,
+  ],
+};
 const COMPANY_COMMISSION_ROLES = new Set([ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD]);
 const canViewCompanyCommission = (actor) => COMPANY_COMMISSION_ROLES.has(actor.role);
 const NORMALIZED_CLIENT_NAME = {
@@ -137,7 +153,10 @@ const completeMonthlySeries = (monthly, { from, to }, { includeCommission = true
       month: key,
       policies: row?.policies ?? 0,
       premium: round(row?.premium),
-      ...(includeCommission && { commission: round(row?.commission) }),
+      ...(includeCommission && {
+        commission: round(row?.commission),
+        receivedCommission: round(row?.receivedCommission),
+      }),
     });
     cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
@@ -274,8 +293,8 @@ export const getDashboardSection = async ({ actor, filters }) => {
         premium: { $sum: '$premium' },
         netPremium: { $sum: '$netPremium' },
         commission: { $sum: COMMISSION_AMOUNT },
-        receivedCommission: { $sum: { $cond: [{ $eq: ['$commission.status', 'received'] }, COMMISSION_AMOUNT, 0] } },
-        pendingCommission: { $sum: { $cond: [{ $eq: ['$commission.status', 'pending'] }, COMMISSION_AMOUNT, 0] } },
+        receivedCommission: { $sum: RECEIVED_COMMISSION_AMOUNT },
+        pendingCommission: { $sum: PENDING_COMMISSION_AMOUNT },
         commissionEntries: { $sum: { $cond: [{ $ne: ['$commission', null] }, 1, 0] } },
         clients: { $addToSet: NORMALIZED_CLIENT_NAME },
       } },
@@ -301,6 +320,7 @@ export const getDashboardSection = async ({ actor, filters }) => {
           policies: { $sum: 1 },
           premium: { $sum: '$premium' },
           ...(includeCommission && { commission: { $sum: COMMISSION_AMOUNT } }),
+          ...(includeCommission && { receivedCommission: { $sum: RECEIVED_COMMISSION_AMOUNT } }),
         },
       },
       { $sort: { '_id.year': 1, '_id.month': 1 } },
@@ -316,8 +336,8 @@ export const getDashboardSection = async ({ actor, filters }) => {
       { $match: match },
       { $group: {
         _id: null,
-        received: { $sum: { $cond: [{ $eq: ['$commission.status', 'received'] }, COMMISSION_AMOUNT, 0] } },
-        pending: { $sum: { $cond: [{ $eq: ['$commission.status', 'pending'] }, COMMISSION_AMOUNT, 0] } },
+        received: { $sum: RECEIVED_COMMISSION_AMOUNT },
+        pending: { $sum: PENDING_COMMISSION_AMOUNT },
       } },
     ]);
     return withMeta({ commissionStatus: [
@@ -330,7 +350,7 @@ export const getDashboardSection = async ({ actor, filters }) => {
     if (!includeCommission) return withMeta({ monthly: [] });
     const monthly = await Transaction.aggregate([
       { $match: match },
-      { $group: { _id: { year: { $year: '$policyDate' }, month: { $month: '$policyDate' } }, policies: { $sum: 1 }, premium: { $sum: '$premium' }, commission: { $sum: COMMISSION_AMOUNT } } },
+      { $group: { _id: { year: { $year: '$policyDate' }, month: { $month: '$policyDate' } }, policies: { $sum: 1 }, premium: { $sum: '$premium' }, commission: { $sum: COMMISSION_AMOUNT }, receivedCommission: { $sum: RECEIVED_COMMISSION_AMOUNT } } },
       { $sort: { '_id.year': 1, '_id.month': 1 } },
     ]);
     return withMeta({ monthly: completeMonthlySeries(monthly, dashboardDateRange(filters)) });

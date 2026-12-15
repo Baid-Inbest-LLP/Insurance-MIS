@@ -452,14 +452,14 @@ export const listTransactions = async ({ actor, filters, exportAll = false }) =>
 		];
 	}
 
+	const transactionsQuery = Transaction.find(query)
+		.select(exportAll ? undefined : (includeCommission ? COMMISSION_LIST_FIELDS : LIST_FIELDS))
+		.sort({ policyDate: -1, _id: -1 });
+	if (!exportAll) transactionsQuery.skip((page - 1) * limit).limit(limit);
+
 	const [total, transactions] = await Promise.all([
 		Transaction.countDocuments(query),
-		Transaction.find(query)
-			.select(exportAll ? undefined : (includeCommission ? COMMISSION_LIST_FIELDS : LIST_FIELDS))
-			.sort({ policyDate: -1, _id: -1 })
-			.skip((page - 1) * limit)
-			.limit(limit)
-			.lean(),
+		transactionsQuery.lean(),
 	]);
 
 	return {
@@ -476,7 +476,7 @@ export const listTransactions = async ({ actor, filters, exportAll = false }) =>
 export const exportTransactions = async ({ actor, filters }) => {
 	const result = await listTransactions({
 		actor,
-		filters: { ...filters, page: 1, limit: 10000 },
+		filters: { ...filters, page: 1, limit: 1 },
 		exportAll: true,
 	});
 	return result.items;
@@ -719,7 +719,7 @@ const commissionQueuePriorityExpression = (tab) => {
 // A department-scoped queue for commission staff. It intentionally does not
 // apply the normal employee `createdBy` restriction: premium and commission
 // entry are separate responsibilities.
-export const listCommissionEntries = async ({ actor, filters }) => {
+export const listCommissionEntries = async ({ actor, filters, exportAll = false }) => {
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
 	const { page, limit, search, from, to, kind, department, approvalStatus, commissionStatus } = filters;
 	// `find`/`countDocuments` cast validated string ids using the model schema,
@@ -798,8 +798,10 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 			{ $match: query },
 			{ $addFields: { __commissionQueuePriority: commissionQueuePriorityExpression(filters.tab) } },
 			{ $sort: { __commissionQueuePriority: 1, policyDate: -1, _id: -1 } },
-			{ $skip: (page - 1) * limit },
-			{ $limit: limit },
+			...(exportAll ? [] : [
+				{ $skip: (page - 1) * limit },
+				{ $limit: limit },
+			]),
 			{ $project: COMMISSION_LIST_PROJECTION },
 		]),
 	]);
@@ -821,7 +823,8 @@ export const listCommissionEntries = async ({ actor, filters }) => {
 export const exportCommissionEntries = async ({ actor, filters }) => {
 	const { items } = await listCommissionEntries({
 		actor,
-		filters: { ...filters, page: 1, limit: 10000 },
+		filters: { ...filters, page: 1, limit: 1 },
+		exportAll: true,
 	});
 	return items;
 };

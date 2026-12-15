@@ -416,6 +416,7 @@ export default function CommissionEntryPage() {
         commissionStatus: "",
         branch: "",
         lob: "",
+        policyType: "",
         insurer: "",
         businessType: "",
         groupName: "",

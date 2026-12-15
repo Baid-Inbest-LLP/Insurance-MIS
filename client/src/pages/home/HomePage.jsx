@@ -636,7 +636,7 @@ export default function HomePage() {
                       />
                     ))}
                   </Bar>
-                  {!isCommissionEmployee && isManagementUser && <Bar dataKey="commission" name="Commission Received" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />}
+                  {!isCommissionEmployee && isManagementUser && <Bar dataKey="receivedCommission" name="Commission Received" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />}
                 </BarChart>
               </ResponsiveContainer>
             ) : (
