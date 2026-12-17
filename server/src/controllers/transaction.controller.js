@@ -48,6 +48,10 @@ export const exportTransactions = asyncHandler(async (req, res) => {
       { header: "Branch", key: "branch", width: 16 },
       { header: "Office Code", key: "officeCode", width: 16 },
       { header: "Source", key: "source", width: 16 },
+      { header: "Agent", key: "agent", width: 24 },
+      { header: "Reference", key: "reference", width: 24 },
+      { header: "File Name", key: "fileName", width: 28 },
+      { header: "Folder Name", key: "folderName", width: 28 },
       { header: "Net Premium", key: "netPremium", width: 16 },
       { header: "GST", key: "gst", width: 14 },
       { header: "Premium", key: "premium", width: 16 },
@@ -63,6 +67,7 @@ export const exportTransactions = asyncHandler(async (req, res) => {
       businessType: row.businessType?.name ?? "",
       lob: row.lob?.name ?? "",
       branch: row.branch?.code ?? "",
+      agent: row.agent?.name ?? "",
       commission: row.commission?.totalCommission ?? row.commission?.amount ?? "",
     })),
   });
@@ -173,6 +178,10 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
       { header: "Client", key: "clientName", width: 28 },
       { header: "Added By", key: "addedBy", width: 22 },
       { header: "Insurer", key: "insurer", width: 30 },
+      { header: "Agent", key: "agent", width: 24 },
+      { header: "Reference", key: "reference", width: 24 },
+      { header: "File Name", key: "fileName", width: 28 },
+      { header: "Folder Name", key: "folderName", width: 28 },
       { header: "Policy Date", key: "policyDate", width: 16, type: "date" },
       { header: "Premium", key: "premium", width: 18, type: "currency" },
       { header: "Approval", key: "approval", width: 20 },
@@ -182,6 +191,7 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
     rows: rows.map((row) => ({
       ...row,
       insurer: row.insurer?.name ?? "-",
+      agent: row.agent?.name ?? "-",
       approval: String(row.commissionWorkflow?.approvalStatus ?? "pending_approval").replaceAll("_", " "),
       commissionStatus: row.commissionWorkflow?.entryStatus === "entered"
         ? String(row.commissionWorkflow.paymentStatus ?? "pending_payment").replaceAll("_", " ")

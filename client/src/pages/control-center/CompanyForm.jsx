@@ -109,7 +109,7 @@ export default function CompanyForm({ company, onClose }) {
         await createCompany.mutateAsync(payload);
       }
       notifications.show({
-        message: isEdit ? 'Company updated' : 'Company created',
+        message: isEdit ? 'Branch group updated' : 'Branch group created',
         color: 'green',
       });
       onClose();
@@ -142,30 +142,30 @@ export default function CompanyForm({ company, onClose }) {
       open
       size="lg"
       gap="lg"
-      title={isEdit ? 'Edit Company' : 'Add New Company'}
+      title={isEdit ? 'Edit Branch Group' : 'Add New Branch Group'}
       subtitle={
-        isEdit ? 'Update company info and branches' : 'Add company details and branches'
+        isEdit ? 'Update branch group information' : 'Add branch group information'
       }
       onClose={requestClose}
       onSubmit={handleSubmit(onSubmit)}
       submitting={submitting}
-      submitLabel={isEdit ? 'Update Company' : 'Create Company'}
+      submitLabel={isEdit ? 'Update Branch Group' : 'Create Branch Group'}
     >
-      <FormSection title="Company Information">
+      <FormSection title="Branch Group Information">
         <FormGrid columns={2}>
-          <FormField label="Company Name" required error={errors.name} span="full">
+          <FormField label="Branch Group Name" required error={errors.name} span="full">
             <input
               className={inputCls(errors.name)}
               placeholder="Baid Inbest Llp"
-              {...register('name', { required: 'Company name is required' })}
+              {...register('name', { required: 'Branch group name is required' })}
             />
           </FormField>
 
-          <FormField label="Company Code" required error={errors.companyCode}>
+          <FormField label="Branch Group Code" required error={errors.companyCode}>
             <input
               className={`${inputCls(errors.companyCode)} font-mono`}
               placeholder="e.g. BILLP"
-              {...registerUpper('companyCode', { required: 'Company code is required' })}
+              {...registerUpper('companyCode', { required: 'Branch group code is required' })}
             />
           </FormField>
 
@@ -173,7 +173,7 @@ export default function CompanyForm({ company, onClose }) {
             <input
               type="email"
               className={inputCls(errors.email)}
-              placeholder="info@company.com"
+              placeholder="info@branchgroup.com"
               {...register('email', {
                 pattern: { value: EMAIL_REGEX, message: 'Enter a valid email address' },
               })}
@@ -212,7 +212,7 @@ export default function CompanyForm({ company, onClose }) {
         <div className="flex items-center gap-2 mt-3">
           <input type="checkbox" id="companyActive" className="rounded" {...register('isActive')} />
           <label htmlFor="companyActive" className="company-form-checkbox-label">
-            Active company
+            Active branch group
           </label>
         </div>
         <div className="flex items-center gap-2 mt-2">
@@ -223,14 +223,14 @@ export default function CompanyForm({ company, onClose }) {
             {...register('isReportingEntity')}
           />
           <label htmlFor="companyReportingEntity" className="company-form-checkbox-label">
-            Use as reporting company for consolidated PDF reports
+            Use as reporting branch group for consolidated PDF reports
           </label>
         </div>
       </FormSection>
 
       <FormSection
         title="Branches"
-        hint="Add one or more branches for this company"
+        hint="Add one or more branches for this branch group"
         action={
           <button type="button" onClick={addBranch} className="btn-secondary text-xs py-1.5 px-3">
             + Add Branch
@@ -359,7 +359,7 @@ export default function CompanyForm({ company, onClose }) {
     <ConfirmModal
       open={confirmDiscard}
       title="Discard unsaved changes?"
-      message="Your changes to this company have not been saved."
+      message="Your changes to this branch group have not been saved."
       confirmLabel="Discard changes"
       cancelLabel="Keep editing"
       variant="warning"

@@ -16,24 +16,25 @@ const findLiveAgent = async (id) => {
 // Returns the live agents sorted by name, optionally including inactive ones.
 export const listAgents = ({ includeInactive = false }) =>
 	Agent.find({ deletedAt: null, ...(!includeInactive && { isActive: true }) })
-		.select("name isActive")
-		.sort({ name: 1 })
+		.select("name type isActive")
+		.sort({ type: 1, name: 1 })
 		.lean();
 
 // Returns the new agent so a form can select it straight away.
-export const createAgent = async ({ name, isActive }) => {
+export const createAgent = async ({ name, type = "agent", isActive }) => {
 	try {
-		const agent = await Agent.create({ name, isActive });
-		return { _id: agent._id, name: agent.name };
+		const agent = await Agent.create({ name, type, isActive });
+		return { _id: agent._id, name: agent.name, type: agent.type };
 	} catch (error) {
 		rethrowDuplicate(error);
 	}
 };
 
 // Updates an agent's name or active status.
-export const updateAgent = async ({ id, name, isActive }) => {
+export const updateAgent = async ({ id, name, type, isActive }) => {
 	const agent = await findLiveAgent(id);
 	if (name !== undefined) agent.name = name;
+	if (type !== undefined) agent.type = type;
 	if (isActive !== undefined) agent.isActive = isActive;
 
 	try {

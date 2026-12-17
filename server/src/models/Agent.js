@@ -4,6 +4,9 @@ import mongoose from 'mongoose';
 const agentSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, minlength: 1, maxlength: 120 },
+    // Existing agents default to the current/general agent category. The field
+    // is intentionally additive so old records and policy references remain valid.
+    type: { type: String, enum: ['agent', 'sales', 'self'], default: 'agent', required: true },
     isActive: { type: Boolean, default: true },
     deletedAt: { type: Date, default: null },
   },

@@ -115,6 +115,8 @@ const transactionSchema = new mongoose.Schema(
     gst: amount(),
     premium: amount(),
     reference: { type: String, trim: true, maxlength: 200 },
+    fileName: { type: String, trim: true, maxlength: 255 },
+    folderName: { type: String, trim: true, maxlength: 255 },
 
     createdBy: { type: ObjectId, ref: 'User', required: true },
     updatedBy: { type: ObjectId, ref: 'User' },

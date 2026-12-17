@@ -22,7 +22,7 @@ export default function CompanyListPage() {
 	} = useCompanies();
 	const companies = data?.companies ?? [];
 	const error = isError
-		? getApiErrorMessage(queryError, "Failed to fetch companies")
+		? getApiErrorMessage(queryError, "Failed to fetch branches")
 		: null;
 
 	const deleteCompany = useDeleteCompany();
@@ -32,7 +32,7 @@ export default function CompanyListPage() {
 		deleteCompany.mutate(confirmDelete.id, {
 			onSuccess: () =>
 				notifications.show({
-					message: "Company archived",
+					message: "Branch group archived",
 					color: "green",
 				}),
 			onError: (err) =>
@@ -60,7 +60,7 @@ export default function CompanyListPage() {
 		<div>
 			{isError ? (
 				<div className="card text-center py-16 px-6">
-					<p className="company-empty-title">Unable to load companies</p>
+					<p className="company-empty-title">Unable to load branches</p>
 					<p className="company-empty-desc">{error}</p>
 					<button type="button" className="btn-primary mt-4" onClick={() => refetch()}>
 						Try again
@@ -122,9 +122,9 @@ export default function CompanyListPage() {
 							d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
 						/>
 					</svg>
-					<p className="company-empty-title">No companies yet</p>
+					<p className="company-empty-title">No branches yet</p>
 					<p className="company-empty-desc">
-						Add your first company to get started
+						Add your first branch to get started
 					</p>
 					{canManage && (
 						<button
@@ -132,7 +132,7 @@ export default function CompanyListPage() {
 							onClick={() => setShowForm(true)}
 							className="btn-primary mt-4"
 						>
-							Add Company
+							Add Branch
 						</button>
 					)}
 				</div>
@@ -169,7 +169,7 @@ export default function CompanyListPage() {
 											)}
 											{company.isReportingEntity && (
 												<span className="company-location-default-badge">
-													Reporting company
+															Reporting branch group
 												</span>
 											)}
 										</div>
@@ -317,7 +317,7 @@ export default function CompanyListPage() {
 
 			<ConfirmModal
 				open={!!confirmDelete}
-				title="Archive Company"
+				title="Archive Branch Group"
 				message={`Archive "${confirmDelete?.name}"? It will no longer be available for new policies, while existing policy history remains intact.`}
 				confirmLabel="Archive"
 				variant="danger"

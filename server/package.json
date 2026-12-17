@@ -8,7 +8,8 @@
     "start": "node src/index.js",
     "build": "echo \"Server runs directly with Node\"",
     "migrate:commission-workflow": "node src/scripts/migrateCommissionWorkflow.js",
-    "migrate:policy-activity": "node src/scripts/migratePolicyActivity.js"
+    "migrate:policy-activity": "node src/scripts/migratePolicyActivity.js",
+    "migrate:agent-types": "node src/scripts/migrateAgentTypes.js"
   },
   "dependencies": {
     "@sparticuz/chromium": "^143.0.4",

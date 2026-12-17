@@ -11,13 +11,16 @@ const agentNameSchema = z
   });
 
 const isActiveSchema = z.boolean({ invalid_type_error: 'isActive must be a boolean' });
+const agentTypeSchema = z.enum(['agent', 'sales', 'self'], {
+  message: 'Type must be Agent, Sales, or Self',
+});
 
 export const createAgentSchema = z
-  .object({ name: agentNameSchema, isActive: isActiveSchema.optional() })
+  .object({ name: agentNameSchema, type: agentTypeSchema.optional(), isActive: isActiveSchema.optional() })
   .strict();
 
 export const updateAgentSchema = z
-  .object({ name: agentNameSchema.optional(), isActive: isActiveSchema.optional() })
+  .object({ name: agentNameSchema.optional(), type: agentTypeSchema.optional(), isActive: isActiveSchema.optional() })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Provide a name or active status to update',

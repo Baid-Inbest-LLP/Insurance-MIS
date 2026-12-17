@@ -13,16 +13,16 @@ export const listAgents = asyncHandler(async (req, res) => {
 });
 
 export const createAgent = asyncHandler(async (req, res) => {
-	const { name, isActive } = req.body;
-	const agent = await agentService.createAgent({ name, isActive });
+	const { name, type, isActive } = req.body;
+	const agent = await agentService.createAgent({ name, type, isActive });
 
 	ApiResponse.created(res, agent, "Agent created");
 });
 
 export const updateAgent = asyncHandler(async (req, res) => {
 	const { id } = req.validated.params;
-	const { name, isActive } = req.body;
-	await agentService.updateAgent({ id, name, isActive });
+	const { name, type, isActive } = req.body;
+	await agentService.updateAgent({ id, name, type, isActive });
 
 	ApiResponse.success(res, null, "Agent updated");
 });

@@ -7,7 +7,7 @@ import { useMe } from '../../hooks/useAuth';
 
 // A tab with `roles` is only shown to those roles; tabs without it are shown to everyone.
 const tabs = [
-  { label: 'Companies', to: ROUTES.CONTROL_CENTER_COMPANIES },
+  { label: 'Branches', to: ROUTES.CONTROL_CENTER_COMPANIES },
   { label: 'Departments', to: ROUTES.CONTROL_CENTER_DEPARTMENTS, roles: MASTER_VIEW_ROLES },
   ...CATALOG_TABS.map(({ label, path }) => ({
     label,
@@ -26,7 +26,7 @@ export default function ControlCenterLayout() {
       <PageBanner
         className="mb-4"
         title="Control Center"
-        subtitle={user?.role === ROLES.HOD ? undefined : "Legal entities, branches, and master data"}
+        subtitle={user?.role === ROLES.HOD ? undefined : "Branches and master data"}
       />
 
       <div className="control-center-tabs-shell mb-4">

@@ -15,7 +15,7 @@ import { MASTER_FIELDS, TRANSACTION_KINDS } from "../constants/transactions.js";
 import { assertActiveDepartments } from "./department.service.js";
 
 // Fields a user may leave empty; an update that leaves one out clears it.
-const SHARED_OPTIONAL_FIELDS = ["agent", "officeCode", "reference", "productType", "policyType", "groupName", "bqp"];
+const SHARED_OPTIONAL_FIELDS = ["agent", "officeCode", "reference", "fileName", "folderName", "productType", "policyType", "groupName", "bqp"];
 const OPTIONAL_FIELDS = {
 	[TRANSACTION_KINDS.GI]: [
 		...SHARED_OPTIONAL_FIELDS,
@@ -36,7 +36,7 @@ const CREATION_AUDIT_FIELDS = {
 	shared: [
 		"department", "branch", "insurerAddress", "officeCode", "policyDate", "entryDate",
 		"policyNo", "clientName", "insurer", "businessType", "lob", "policyType", "groupName", "bqp",
-		"productType", "agent", "source", "netPremium", "gst", "premium", "reference",
+		"productType", "agent", "source", "netPremium", "gst", "premium", "reference", "fileName", "folderName",
 	],
 	[TRANSACTION_KINDS.GI]: [
 		"clientGst", "vehicleNo", "maker", "model", "mfgDate", "ncb", "policyPeriodFrom",
@@ -80,7 +80,7 @@ const AUDIT_FIELD_LABELS = {
 	policyDate: "Policy date", policyNo: "Policy number", clientName: "Client name",
 	insurerAddress: "Insurer address", officeCode: "Office code", branch: "Branch",
 	insurer: "Insurer", businessType: "Business type", lob: "LOB", policyType: "Type of policy", productType: "Product type",
-	groupName: "Group name", bqp: "BQP", agent: "Agent", source: "Source", reference: "Reference",
+	groupName: "Group name", bqp: "BQP", agent: "Agent", source: "Source", reference: "Reference", fileName: "File name", folderName: "Folder name",
 	netPremium: "Net premium", gst: "GST", premium: "Premium", odPremium: "OD premium",
 	thirdPartyCover: "Third-party cover", agentStampDuty: "Agent stamp duty",
 	policyPeriodFrom: "Policy period from", policyPeriodTo: "Policy period to",
@@ -117,7 +117,7 @@ const auditChanges = (before, after, fields) =>
 const DETAIL_POPULATE = [
 	{ path: "department", select: "name" },
 	{ path: "branch", select: "label" },
-	{ path: "agent", select: "name" },
+	{ path: "agent", select: "name type" },
 	{ path: "createdBy", select: "name" },
 	{ path: "commissionWorkflowHistory.changedBy", select: "name" },
 	{ path: "auditHistory.changedBy", select: "name" },
@@ -167,7 +167,7 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source netPremium gst premium createdBy";
+	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source reference fileName folderName agent netPremium gst premium createdBy";
 const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
 const COMMISSION_LIST_PROJECTION = {
 	kind: 1,
@@ -187,11 +187,16 @@ const COMMISSION_LIST_PROJECTION = {
 	netPremium: 1,
 	gst: 1,
 	createdBy: 1,
+	agent: 1,
+	reference: 1,
+	fileName: 1,
+	folderName: 1,
 	commission: 1,
 	commissionWorkflow: 1,
 };
 const LIST_POPULATE = [
 	{ path: "branch", select: "label" },
+	{ path: "agent", select: "name type" },
 	{ path: "createdBy", select: "name" },
 ];
 
@@ -365,7 +370,7 @@ const toTransactionDto = (transaction, names) => {
 	for (const field of Object.keys(MASTER_FIELDS))
 		dto[field] = masterItem(transaction, field, names, transaction.department._id);
 
-	dto.agent = agent ? { _id: agent._id, name: agent.name } : null;
+	dto.agent = agent ? { _id: agent._id, name: agent.name, type: agent.type ?? "agent" } : null;
 	// A historical policy must remain viewable even if a branch was removed by
 	// an older deployment before branch archival was introduced.
 	dto.branch = branch
@@ -391,6 +396,7 @@ const toListItem = ({ branch, createdBy, commission, commissionWorkflow, ...tran
 		policyType: masterItem(transaction, "policyType", names, transaction.department),
 		groupName: masterItem(transaction, "groupName", names, transaction.department),
 		bqp: masterItem(transaction, "bqp", names, transaction.department),
+		agent: transaction.agent ? { _id: transaction.agent._id, name: transaction.agent.name, type: transaction.agent.type ?? "agent" } : null,
 	};
 	if (includeCommission) {
 		item.commission = commission;

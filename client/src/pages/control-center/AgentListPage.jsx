@@ -16,7 +16,12 @@ import FormField from "../../components/common/form/FormField";
 import FormModal from "../../components/common/form/FormModal";
 import Skeleton from "../../components/common/Skeleton";
 
-const EMPTY_FORM = { name: "", isActive: true };
+const AGENT_TYPES = [
+	{ value: "agent", label: "Agent" },
+	{ value: "sales", label: "Sales" },
+	{ value: "self", label: "Self" },
+];
+const EMPTY_FORM = { name: "", type: "agent", isActive: true };
 
 // Agents are shared by every department, so unlike the other master lists there is no department to pick.
 export default function AgentListPage() {
@@ -58,7 +63,7 @@ export default function AgentListPage() {
 		reset(
 			agent === "new"
 				? EMPTY_FORM
-				: { name: agent.name, isActive: agent.isActive },
+				: { name: agent.name, type: agent.type ?? "agent", isActive: agent.isActive },
 		);
 	};
 
@@ -87,11 +92,11 @@ export default function AgentListPage() {
 			return;
 		}
 		try {
-			if (isNew) await createAgent.mutateAsync({ name: data.name });
+			if (isNew) await createAgent.mutateAsync({ name: data.name, type: data.type });
 			else
 				await updateAgent.mutateAsync({
 					id: editing._id,
-					data: { name: data.name, isActive: Boolean(data.isActive) },
+					data: { name: data.name, type: data.type, isActive: Boolean(data.isActive) },
 				});
 			notifications.show({
 				message: isNew ? "Agent added" : "Agent updated",
@@ -162,6 +167,7 @@ export default function AgentListPage() {
 								<tr>
 									<th className="text-center">S.No.</th>
 									<th className="text-center">Name</th>
+									<th className="text-center">Type</th>
 									<th className="text-center">Status</th>
 									{canManage && <th className="text-center">Actions</th>}
 								</tr>
@@ -171,6 +177,7 @@ export default function AgentListPage() {
 									<tr key={agent._id}>
 										<td className="text-center">{index + 1}</td>
 										<td className="settings-user-name">{agent.name}</td>
+										<td className="text-center">{AGENT_TYPES.find((item) => item.value === (agent.type ?? "agent"))?.label ?? "Agent"}</td>
 										<td className="text-center">
 											<span
 												className={
@@ -249,6 +256,12 @@ export default function AgentListPage() {
 							},
 						})}
 					/>
+				</FormField>
+
+				<FormField label="Type" error={errors.type}>
+					<select className="input-field" {...register("type", { required: "Type is required" })}>
+						{AGENT_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+					</select>
 				</FormField>
 
 				{!isNew && (

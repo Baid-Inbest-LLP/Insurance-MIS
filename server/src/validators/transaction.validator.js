@@ -117,6 +117,8 @@ const sharedFields = {
   gst: amount('GST'),
   premium: amount('Premium'),
   reference: optionalText('Reference', 200),
+  fileName: optionalText('File name', 255),
+  folderName: optionalText('Folder name', 255),
 };
 
 const giSchema = z.object({

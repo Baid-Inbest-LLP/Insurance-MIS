@@ -238,6 +238,15 @@ export default function TransactionListPage() {
       render: (t) => t.bqp?.name ?? "-",
     },
     {
+      key: "agent",
+      header: "Agent / Sales / Self",
+      align: "center",
+      render: (t) => t.agent ? `${t.agent.name} (${t.agent.type ?? "agent"})` : "-",
+    },
+    { key: "reference", header: "Reference", align: "center", render: (t) => t.reference ?? "-" },
+    { key: "fileName", header: "File Name", align: "center", render: (t) => t.fileName ?? "-" },
+    { key: "folderName", header: "Folder Name", align: "center", render: (t) => t.folderName ?? "-" },
+    {
       key: "branch",
       header: "Branch",
       align: "center",

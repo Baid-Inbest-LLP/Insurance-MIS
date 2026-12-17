@@ -435,6 +435,12 @@
     word-break: break-word;
   }
 
+  .table-wrapper .commission-agent-cell,
+  .table-wrapper .commission-reference-cell {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
   /* The commission queue intentionally becomes horizontally scrollable on
    * smaller screens instead of allowing fixed-layout cells to collapse into
    * one another. */

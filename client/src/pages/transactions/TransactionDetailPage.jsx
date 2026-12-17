@@ -187,9 +187,12 @@ export default function TransactionDetailPage() {
         <Detail label="Group Name">{t.groupName?.name}</Detail>
         <Detail label="Product Type">{t.productType}</Detail>
         <Detail label="Agent">{t.agent?.name}</Detail>
+        <Detail label="Agent Type">{t.agent?.type ?? "agent"}</Detail>
         <Detail label="BQP">{t.bqp?.name}</Detail>
         <Detail label="Source">{t.source}</Detail>
         <Detail label="Reference">{t.reference}</Detail>
+        <Detail label="File Name">{t.fileName}</Detail>
+        <Detail label="Folder Name">{t.folderName}</Detail>
       </Section>
 
       {isGi ? (

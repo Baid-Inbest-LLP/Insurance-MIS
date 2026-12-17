@@ -3,6 +3,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { notifications } from '@mantine/notifications';
 import { useLogout } from '../../hooks/useAuth';
+import { useMe } from '../../hooks/useAuth';
+import { ROLES } from '../../constants/roles';
 import { setTheme } from '../../store/slices/commonSlice';
 import ConfirmModal from '../common/ConfirmModal';
 
@@ -11,6 +13,7 @@ const Navbar = ({ sidebarOpen, onToggleSidebar }) => {
   const navigate = useNavigate();
   const { theme } = useSelector((state) => state.common);
   const logoutMutation = useLogout();
+  const { data: user } = useMe();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const toggleTheme = () => {
@@ -27,6 +30,17 @@ const Navbar = ({ sidebarOpen, onToggleSidebar }) => {
       },
     });
   };
+
+  const departmentLabel = user?.departments?.length === 1
+    ? (user.departments[0].name || user.departments[0].code)
+    : user?.departments?.length > 1
+      ? 'Multiple Departments'
+      : '';
+  const roleHeading = user?.role === ROLES.ADMIN ? 'Admin'
+    : user?.role === ROLES.SUPERADMIN ? 'Super Admin'
+      : user?.role === ROLES.HOD ? 'HOD'
+        : 'Employee View';
+  const systemHeading = `Insurance MIS – ${roleHeading}${departmentLabel && user?.role === ROLES.HOD ? ` ${departmentLabel}` : ''}`;
 
   return (
     <header className="app-navbar h-14 bg-white border-b border-gray-200 flex items-center justify-between px-6">
@@ -48,7 +62,7 @@ const Navbar = ({ sidebarOpen, onToggleSidebar }) => {
           </svg>
         </button>
       </div>
-      <span className="navbar-title">Insurance Management Information Software</span>
+      <span className="navbar-title" title={systemHeading}>{user ? systemHeading : 'Insurance Management Information Software'}</span>
       <div className="flex items-center gap-3">
         <button
           type="button"
