@@ -23,6 +23,7 @@ import CompanyListPage from './pages/control-center/CompanyListPage';
 import DepartmentListPage from './pages/control-center/DepartmentListPage';
 import AgentListPage from './pages/control-center/AgentListPage';
 import CatalogListPage from './pages/control-center/CatalogListPage';
+import CustomerDataPage from './pages/customer-data/CustomerDataPage';
 
 function PublicOnly({ children }) {
   if (isAuthenticated()) return <Navigate to="/" replace />;
@@ -116,6 +117,7 @@ export default function App() {
             />
           </Route>
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="customer-data" element={<CustomerDataPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

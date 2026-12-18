@@ -27,8 +27,21 @@ import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
 import { transactionsApi } from "../../api/transaction.api";
 import { downloadBlobResponse } from "../../utils/download";
+import ExcelImportTools from "../../components/common/ExcelImportTools";
 
 const LIMIT = 20;
+
+const POLICY_IMPORT_COLUMNS = [
+  { key: "policyDate", label: "Policy Date", width: 16 },
+  { key: "policyNo", label: "Policy No.", width: 24 },
+  { key: "clientName", label: "Client Name", width: 28 },
+  { key: "insurer", label: "Insurer", width: 24 },
+  { key: "branch", label: "Branch", width: 20 },
+  { key: "premium", label: "Premium", width: 16 },
+  { key: "reference", label: "Reference", width: 24 },
+  { key: "fileName", label: "File Name", width: 28 },
+  { key: "folderName", label: "Folder Name", width: 28 },
+];
 
 // A table row has only the columns, so the full record is loaded for the form. The modal opens at once
 // and shows placeholders until the record is there (usually it already is, loaded when the button was hovered).
@@ -335,6 +348,14 @@ export default function TransactionListPage() {
         searchPlaceholder="Search policy no. or client..."
         actions={
           <>
+          <ExcelImportTools
+            title="Policy"
+            description="Validate the policy template before bulk saving is enabled."
+            filename="policy-data-template.xlsx"
+            sheetName="Policies"
+            columns={POLICY_IMPORT_COLUMNS}
+            requiredKeys={["policyDate", "policyNo", "clientName"]}
+          />
           <button
             type="button"
             className="btn-secondary whitespace-nowrap w-full sm:w-auto"

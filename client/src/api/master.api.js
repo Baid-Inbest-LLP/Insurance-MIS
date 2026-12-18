@@ -23,4 +23,11 @@ export const masterApi = {
 		api.put(`/masters/catalog/${departmentId}/${slug}/${itemId}`, data),
 	deleteCatalogItem: (departmentId, slug, itemId) =>
 		api.delete(`/masters/catalog/${departmentId}/${slug}/${itemId}`),
+	previewImport: (resource, file, params = {}) => {
+		const form = new FormData();
+		form.append("file", file);
+		Object.entries(params).forEach(([key, value]) => value && form.append(key, value));
+		return api.post(`/masters/import/${resource}/preview`, form);
+	},
+	confirmImport: (resource, data) => api.post(`/masters/import/${resource}/confirm`, data),
 };

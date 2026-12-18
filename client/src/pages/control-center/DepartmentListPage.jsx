@@ -14,9 +14,16 @@ import RowActions from "../../components/common/RowActions";
 import FormField from "../../components/common/form/FormField";
 import FormModal from "../../components/common/form/FormModal";
 import Skeleton from "../../components/common/Skeleton";
+import ExcelImportTools from "../../components/common/ExcelImportTools";
+import { masterApi } from "../../api/master.api";
 
 const CODE_PATTERN = /^[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*$/;
 const EMPTY_FORM = { name: "", code: "", isActive: true };
+const DEPARTMENT_IMPORT_COLUMNS = [
+	{ key: "name", label: "Name", width: 28 },
+	{ key: "code", label: "Code", width: 18 },
+	{ key: "isActive", label: "Is Active", width: 14 },
+];
 
 export default function DepartmentListPage() {
 	const canManage = useIsSuperAdmin();
@@ -128,6 +135,24 @@ export default function DepartmentListPage() {
 				actionLabel="Add Department"
 				onAction={() => openModal("new")}
 			/>
+			{canManage && (
+				<div className="mb-4 flex justify-end">
+					<ExcelImportTools
+						title="Departments"
+						description="Upload department names, codes, and active status."
+						filename="departments-template.xlsx"
+						sheetName="Departments"
+						columns={DEPARTMENT_IMPORT_COLUMNS}
+						requiredKeys={["name", "code"]}
+						previewImport={(file) => masterApi.previewImport("departments", file)}
+						confirmImport={(data) => masterApi.confirmImport("departments", data)}
+						onImported={() => {
+							refetch();
+							notifications.show({ message: "Departments imported", color: "green" });
+						}}
+					/>
+				</div>
+			)}
 
 			<div className="card overflow-hidden">
 				{isError ? (

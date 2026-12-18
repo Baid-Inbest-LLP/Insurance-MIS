@@ -32,10 +32,21 @@ import useReportScope from "../reports/useReportScope";
 import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
 import { downloadBlobResponse } from "../../utils/download";
+import ExcelImportTools from "../../components/common/ExcelImportTools";
 
 const TABS = [
   ["pending-entry", "Pending"],
   ["completed-entry", "Commission Entered"],
+];
+
+const COMMISSION_IMPORT_COLUMNS = [
+  { key: "policyNo", label: "Policy No.", width: 24 },
+  { key: "clientName", label: "Client Name", width: 28 },
+  { key: "insurer", label: "Insurer", width: 24 },
+  { key: "commission", label: "Commission", width: 18 },
+  { key: "reference", label: "Reference", width: 24 },
+  { key: "fileName", label: "File Name", width: 28 },
+  { key: "folderName", label: "Folder Name", width: 28 },
 ];
 
 const amount = (value) => (value === "" ? 0 : Number(value));
@@ -741,6 +752,14 @@ export default function CommissionEntryPage() {
             </button>
           );
         })}
+        <ExcelImportTools
+          title="Commission"
+          description="Validate the commission template before bulk saving is enabled."
+          filename="commission-data-template.xlsx"
+          sheetName="Commissions"
+          columns={COMMISSION_IMPORT_COLUMNS}
+          requiredKeys={["policyNo", "clientName"]}
+        />
         <button
             type="button"
             className="btn-secondary ml-auto"

@@ -25,6 +25,7 @@ export const ROUTES = {
   CONTROL_CENTER_COMPANIES: '/control-center/companies',
   CONTROL_CENTER_DEPARTMENTS: '/control-center/departments',
   SETTINGS: '/settings',
+  CUSTOMER_DATA: '/customer-data',
 };
 
 export const MONTHS = [

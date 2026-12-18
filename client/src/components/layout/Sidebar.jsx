@@ -13,12 +13,14 @@ import {
   SettingsIcon,
   TransactionsIcon,
 } from '../icons/sidebarIcons';
+import { IconUsers } from '@tabler/icons-react';
 
 // Groups take `children` (rendered as a collapsible section).
 const navItems = [
   { to: ROUTES.HOME, label: 'Dashboard', end: true, Icon: DashboardIcon },
   { to: ROUTES.TRANSACTIONS, label: 'Policies', Icon: TransactionsIcon, hiddenForRoles: [ROLES.EMP_COMMISSION] },
   { to: ROUTES.COMMISSION_ENTRIES, label: 'Commission Entry', Icon: TransactionsIcon, roles: COMMISSION_VIEW_ROLES },
+  { to: ROUTES.CUSTOMER_DATA, label: 'Customer Data', Icon: IconUsers },
   {
     label: 'Reports',
     basePath: ROUTES.REPORTS,

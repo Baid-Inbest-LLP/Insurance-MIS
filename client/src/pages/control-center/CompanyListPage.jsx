@@ -6,6 +6,22 @@ import { getApiErrorMessage } from "../../lib/queryClient";
 import CompanyForm from "./CompanyForm";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import Skeleton, { SkeletonText } from "../../components/common/Skeleton";
+import ExcelImportTools from "../../components/common/ExcelImportTools";
+import { masterApi } from "../../api/master.api";
+
+const BRANCH_IMPORT_COLUMNS = [
+	{ key: "company", label: "Company", width: 24 },
+	{ key: "companyCode", label: "Company Code", width: 18 },
+	{ key: "label", label: "Branch Label", width: 24 },
+	{ key: "name", label: "Branch Name", width: 24 },
+	{ key: "code", label: "Branch Code", width: 18 },
+	{ key: "city", label: "City", width: 20 },
+	{ key: "state", label: "State", width: 18 },
+	{ key: "zipCode", label: "Zip Code", width: 14 },
+	{ key: "country", label: "Country", width: 16 },
+	{ key: "isDefault", label: "Is Default", width: 14 },
+	{ key: "isActive", label: "Is Active", width: 14 },
+];
 
 export default function CompanyListPage() {
 	const canManage = useIsSuperAdmin();
@@ -58,6 +74,24 @@ export default function CompanyListPage() {
 
 	return (
 		<div>
+			{canManage && (
+				<div className="mb-4 flex justify-end">
+					<ExcelImportTools
+						title="Branches"
+						description="Upload branch rows using an existing company and active city."
+						filename="branches-template.xlsx"
+						sheetName="Branches"
+						columns={BRANCH_IMPORT_COLUMNS}
+						requiredKeys={["company", "label", "name", "city"]}
+						previewImport={(file) => masterApi.previewImport("branches", file)}
+						confirmImport={(data) => masterApi.confirmImport("branches", data)}
+						onImported={() => {
+							refetch();
+							notifications.show({ message: "Branches imported", color: "green" });
+						}}
+					/>
+				</div>
+			)}
 			{isError ? (
 				<div className="card text-center py-16 px-6">
 					<p className="company-empty-title">Unable to load branches</p>

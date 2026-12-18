@@ -6,6 +6,9 @@ import * as masterValues from '../controllers/master-value.controller.js';
 import * as departments from '../controllers/department.controller.js';
 import * as agents from '../controllers/agent.controller.js';
 import { getLookups } from '../controllers/lookup.controller.js';
+import * as masterImport from '../controllers/master-import.controller.js';
+import { uploadExcelInMemory } from '../middleware/upload.js';
+import { masterImportBodySchema, masterImportParamsSchema } from '../validators/master-import.validator.js';
 import {
   createDepartmentSchema,
   departmentParamsSchema,
@@ -31,6 +34,21 @@ import {
 const router = Router();
 
 router.use(authenticate);
+
+router.post(
+  '/import/:resource/preview',
+  authorize('superadmin'),
+  validate(masterImportParamsSchema, 'params'),
+  uploadExcelInMemory('file'),
+  masterImport.preview,
+);
+router.post(
+  '/import/:resource/confirm',
+  authorize('superadmin'),
+  validate(masterImportParamsSchema, 'params'),
+  validate(masterImportBodySchema),
+  masterImport.confirm,
+);
 
 router.get('/branches', authorize('superadmin', 'admin', 'hod'), master.branchController.list);
 router.post('/branches', authorize('superadmin'), master.branchController.create);

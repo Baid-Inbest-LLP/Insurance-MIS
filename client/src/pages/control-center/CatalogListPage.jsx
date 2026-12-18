@@ -16,8 +16,14 @@ import RowActions from "../../components/common/RowActions";
 import FormField from "../../components/common/form/FormField";
 import FormModal from "../../components/common/form/FormModal";
 import Skeleton from "../../components/common/Skeleton";
+import ExcelImportTools from "../../components/common/ExcelImportTools";
+import { masterApi } from "../../api/master.api";
 
 const EMPTY_FORM = { name: "", departmentId: "", isActive: true };
+const CATALOG_IMPORT_COLUMNS = [
+	{ key: "name", label: "Name", width: 30 },
+	{ key: "isActive", label: "Is Active", width: 14 },
+];
 
 // One master list (e.g. insurers) for the selected department, managed through the master-value API.
 export default function CatalogListPage({ slug, title }) {
@@ -181,6 +187,25 @@ export default function CatalogListPage({ slug, title }) {
 				actionLabel={`Add ${title}`}
 				onAction={() => openModal("new")}
 			/>
+			{canManage && departmentId && (
+				<div className="mb-4 flex justify-end">
+					<ExcelImportTools
+						title={title}
+						description={`Upload ${title} values for ${department?.name ?? "the selected department"}.`}
+						filename={`${slug}-template.xlsx`}
+						sheetName={title}
+						columns={CATALOG_IMPORT_COLUMNS}
+						requiredKeys={["name"]}
+						previewImport={(file, params) => masterApi.previewImport("catalog", file, params)}
+						confirmImport={(data) => masterApi.confirmImport("catalog", data)}
+						importParams={{ departmentId, slug }}
+						onImported={() => {
+							refetchItems();
+							notifications.show({ message: `${title} values imported`, color: "green" });
+						}}
+					/>
+				</div>
+			)}
 
 			<div className="card overflow-hidden">
 				{loadFailed ? (

@@ -2246,6 +2246,57 @@
   border: 1px solid #6ee7b7;
 }
 
+/* Excel preview text must remain readable inside the dark modal theme. */
+#root .excel-preview-file {
+  border-color: #e5e7eb;
+  background-color: #fff;
+}
+
+#root .excel-preview-file-name {
+  color: #111827;
+}
+
+#root .excel-preview-muted {
+  color: #6b7280;
+}
+
+#root .excel-preview-success {
+  color: #047857;
+}
+
+#root .excel-preview-error {
+  color: #dc2626;
+}
+
+#root .excel-preview-warning {
+  color: #b45309;
+}
+
+[data-theme='dark'] #root .excel-preview-file {
+  border-color: #4b5563;
+  background-color: #2c2e33;
+}
+
+[data-theme='dark'] #root .excel-preview-file-name {
+  color: #f3f4f6;
+}
+
+[data-theme='dark'] #root .excel-preview-muted {
+  color: #a1a1aa;
+}
+
+[data-theme='dark'] #root .excel-preview-success {
+  color: #34d399;
+}
+
+[data-theme='dark'] #root .excel-preview-error {
+  color: #f87171;
+}
+
+[data-theme='dark'] #root .excel-preview-warning {
+  color: #fbbf24;
+}
+
 #root .commission-approval-badge--rejected {
   background-color: #fee2e2 !important;
   color: #991b1b !important;

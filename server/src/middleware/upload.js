@@ -39,10 +39,30 @@ const pdfOnly = (_req, file, cb) => {
   }
 };
 
+const excelFileFilter = (_req, file, cb) => {
+
+  const allowedExtensions = new Set(['.xlsx', '.xls', '.csv']);
+  const extension = path.extname(file.originalname).toLowerCase();
+  if (allowedExtensions.has(extension)) {
+    cb(null, true);
+    return;
+  }
+  cb(ApiError.badRequest('Only Excel or CSV files are allowed'), false);
+};
+
 // A single PDF kept in memory (`req.file.buffer`), never written to disk.
 export const uploadPdfInMemory = (fieldName) =>
   multer({
     storage: multer.memoryStorage(),
     fileFilter: pdfOnly,
+    limits: { fileSize: config.upload.maxSize },
+  }).single(fieldName);
+
+// Excel files are kept in memory because preview and import validation should not
+// create unattended files in the uploads directory.
+export const uploadExcelInMemory = (fieldName) =>
+  multer({
+    storage: multer.memoryStorage(),
+    fileFilter: excelFileFilter,
     limits: { fileSize: config.upload.maxSize },
   }).single(fieldName);

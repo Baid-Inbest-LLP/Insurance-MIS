@@ -7,6 +7,10 @@ const agentSchema = new mongoose.Schema(
     // Existing agents default to the current/general agent category. The field
     // is intentionally additive so old records and policy references remain valid.
     type: { type: String, enum: ['agent', 'sales', 'self'], default: 'agent', required: true },
+    // Optional Control Centre metadata. Existing policy behavior only needs the
+    // agent id/name, so older records remain valid when these are absent.
+    reference: { type: String, trim: true, maxlength: 200 },
+    bqp: { type: String, trim: true, maxlength: 120 },
     isActive: { type: Boolean, default: true },
     deletedAt: { type: Date, default: null },
   },
