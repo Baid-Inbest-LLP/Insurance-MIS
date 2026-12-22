@@ -20,8 +20,8 @@ export default function CustomerDataPage() {
       />
       <div className="card p-6 space-y-5">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Customer database preparation</h2>
-          <p className="mt-1 max-w-3xl text-sm text-gray-500">
+          <h2 className="customer-data-title text-lg font-semibold">Customer database preparation</h2>
+          <p className="customer-data-muted mt-1 max-w-3xl text-sm">
             The approved customer field structure is still required before records can be saved or linked to policies. You can prepare and validate an Excel file now; this preview does not change existing data.
           </p>
         </div>
@@ -33,7 +33,7 @@ export default function CustomerDataPage() {
           columns={CUSTOMER_COLUMNS}
           requiredKeys={['fullName']}
         />
-        <div className="rounded-lg border border-dashed border-gray-300 p-5 text-sm text-gray-500">
+        <div className="customer-data-note rounded-lg border border-dashed p-5 text-sm">
           Customer records, duplicate matching, and policy linking will be enabled after the final customer database structure is approved.
         </div>
       </div>

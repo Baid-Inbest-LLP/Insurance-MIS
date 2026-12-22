@@ -2297,6 +2297,32 @@
   color: #fbbf24;
 }
 
+#root .customer-data-title {
+  color: #111827;
+}
+
+#root .customer-data-muted,
+#root .customer-data-note {
+  color: #6b7280;
+}
+
+#root .customer-data-note {
+  border-color: #d1d5db;
+}
+
+[data-theme='dark'] #root .customer-data-title {
+  color: #f3f4f6;
+}
+
+[data-theme='dark'] #root .customer-data-muted,
+[data-theme='dark'] #root .customer-data-note {
+  color: #a1a1aa;
+}
+
+[data-theme='dark'] #root .customer-data-note {
+  border-color: #4b5563;
+}
+
 #root .commission-approval-badge--rejected {
   background-color: #fee2e2 !important;
   color: #991b1b !important;
