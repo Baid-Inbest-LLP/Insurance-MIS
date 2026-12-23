@@ -149,6 +149,10 @@ export const formatDate = (date) => {
   });
 };
 
+// Legacy records may contain type "self". Keep that value compatible in the
+// data layer, but never expose the removed Self terminology in the UI.
+export const formatAgentType = (type) => (type === 'sales' ? 'Sales Person' : 'Agent');
+
 export const getStatusColor = (status) => {
   switch (status) {
     case 'Paid':

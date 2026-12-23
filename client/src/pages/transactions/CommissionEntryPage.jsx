@@ -15,7 +15,7 @@ import {
 } from "../../constants/transactions";
 import { ROUTES } from "../../constants";
 import { isHod, isStaffRole } from "../../constants/roles";
-import { formatCurrency, formatDate } from "../../utils/format";
+import { formatAgentType, formatCurrency, formatDate } from "../../utils/format";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { transactionsApi } from "../../api/transaction.api";
 import ControlCenterToolbar from "../control-center/ControlCenterToolbar";
@@ -526,10 +526,10 @@ export default function CommissionEntryPage() {
       },
       {
         key: "agent",
-        header: "Agent / Sales / Self",
+        header: "Agent / Sales Person",
         width: "13rem",
         className: "commission-agent-cell",
-        render: (row) => row.agent ? `${row.agent.name} (${row.agent.type ?? "agent"})` : "-",
+        render: (row) => row.agent ? `${row.agent.name} (${formatAgentType(row.agent.type)})` : "-",
       },
       {
         key: "agentReference",

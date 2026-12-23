@@ -12,7 +12,7 @@ import { usePolicyActivities, useTransaction } from "../../hooks/useTransactions
 import { canViewCommission } from "../../lib/commission";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { ageOn, maturityDate } from "../../lib/policyDates";
-import { formatCurrency, formatDate } from "../../utils/format";
+import { formatAgentType, formatCurrency, formatDate } from "../../utils/format";
 import Skeleton from "../../components/common/Skeleton";
 import KindBadge from "./KindBadge";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
@@ -187,7 +187,7 @@ export default function TransactionDetailPage() {
         <Detail label="Group Name">{t.groupName?.name}</Detail>
         <Detail label="Product Type">{t.productType}</Detail>
         <Detail label="Agent">{t.agent?.name}</Detail>
-        <Detail label="Agent Type">{t.agent?.type ?? "agent"}</Detail>
+        <Detail label="Agent Type">{formatAgentType(t.agent?.type)}</Detail>
         <Detail label="Agent Reference">{t.agent?.reference}</Detail>
         <Detail label="Agent BQP">{t.agent?.bqp}</Detail>
         <Detail label="BQP">{t.bqp?.name}</Detail>

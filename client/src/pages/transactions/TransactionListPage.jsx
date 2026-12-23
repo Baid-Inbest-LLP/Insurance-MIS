@@ -12,7 +12,7 @@ import {
 import { ROUTES } from "../../constants";
 import { isHod, isStaffRole, ROLES } from "../../constants/roles";
 import { getApiErrorMessage } from "../../lib/queryClient";
-import { formatCurrency, formatDate } from "../../utils/format";
+import { formatAgentType, formatCurrency, formatDate } from "../../utils/format";
 import ControlCenterToolbar from "../control-center/ControlCenterToolbar";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import DataTable from "../../components/common/DataTable";
@@ -239,9 +239,9 @@ export default function TransactionListPage() {
     },
     {
       key: "agent",
-      header: "Agent / Sales / Self",
+      header: "Agent / Sales Person",
       align: "center",
-      render: (t) => t.agent ? `${t.agent.name} (${t.agent.type ?? "agent"})` : "-",
+      render: (t) => t.agent ? `${t.agent.name} (${formatAgentType(t.agent.type)})` : "-",
     },
     { key: "agentReference", header: "Agent Reference", align: "center", render: (t) => t.agent?.reference ?? "-" },
     { key: "agentBqp", header: "Agent BQP", align: "center", render: (t) => t.agent?.bqp ?? "-" },
