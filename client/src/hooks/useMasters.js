@@ -43,6 +43,13 @@ export const useAgents = ({ includeInactive = false } = {}) =>
 		staleTime: 5 * 60 * 1000,
 	});
 
+export const useBqps = () =>
+	useQuery({
+		queryKey: ["masters", "bqps"],
+		queryFn: async () => (await masterApi.bqps()).data.data ?? [],
+		staleTime: 5 * 60 * 1000,
+	});
+
 // Agents also feed the transaction form's lookups, so both are refreshed.
 const invalidateAgents = (queryClient) =>
 	Promise.all([

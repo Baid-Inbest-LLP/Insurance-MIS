@@ -20,6 +20,7 @@ export const updateUserSchema = z
     role: assignableRoleSchema.optional(),
     isActive: z.boolean({ invalid_type_error: 'isActive must be a boolean' }).optional(),
     departments: departmentIdsSchema.optional(),
+    commissionAccess: z.boolean({ invalid_type_error: 'commissionAccess must be a boolean' }).optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

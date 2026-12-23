@@ -4,7 +4,8 @@ import inbestTextLogo from '../../assets/inbest_text_logo.png';
 import inbestWhiteLogo from '../../assets/white_inbest_logo.png';
 import { useMe } from '../../hooks/useAuth';
 import { ROUTES } from '../../constants';
-import { COMMISSION_VIEW_ROLES, MASTER_VIEW_ROLES, ROLES, roleLabel } from '../../constants/roles';
+import { MASTER_VIEW_ROLES, ROLES, roleLabel } from '../../constants/roles';
+import { canViewCommission } from '../../lib/commission';
 import {
   ChevronRightIcon,
   ControlCenterIcon,
@@ -19,7 +20,7 @@ import { IconUsers } from '@tabler/icons-react';
 const navItems = [
   { to: ROUTES.HOME, label: 'Dashboard', end: true, Icon: DashboardIcon },
   { to: ROUTES.TRANSACTIONS, label: 'Policies', Icon: TransactionsIcon, hiddenForRoles: [ROLES.EMP_COMMISSION] },
-  { to: ROUTES.COMMISSION_ENTRIES, label: 'Commission Entry', Icon: TransactionsIcon, roles: COMMISSION_VIEW_ROLES },
+  { to: ROUTES.COMMISSION_ENTRIES, label: 'Commission Entry', Icon: TransactionsIcon, commissionOnly: true },
   { to: ROUTES.CUSTOMER_DATA, label: 'Customer Data', Icon: IconUsers },
   {
     label: 'Reports',
@@ -33,7 +34,7 @@ const navItems = [
       { to: ROUTES.REPORT_GROUP_WISE, label: 'Group Wise Report' },
       { to: ROUTES.REPORT_BQP_WISE, label: 'BQP Wise Report' },
       { to: ROUTES.REPORT_SOURCE_WISE, label: 'Source Wise Report' },
-      { to: ROUTES.REPORT_COMMISSION, label: 'Commission Report', roles: COMMISSION_VIEW_ROLES },
+      { to: ROUTES.REPORT_COMMISSION, label: 'Commission Report', commissionOnly: true },
     ],
   },
   {
@@ -107,6 +108,7 @@ const Sidebar = ({ isOpen = true }) => {
       >
         {navItems.map((item) => {
           if (item.roles && !item.roles.includes(user?.role)) return null;
+          if (item.commissionOnly && !canViewCommission(user)) return null;
           if (item.hiddenForRoles?.includes(user?.role)) return null;
           const { Icon } = item;
           if (item.children) {
@@ -139,7 +141,7 @@ const Sidebar = ({ isOpen = true }) => {
                 {isOpen && reportsOpen && (
                   <div className="mt-1 space-y-1 pl-4">
                     {item.children
-                      .filter((child) => !child.roles || child.roles.includes(user?.role))
+                      .filter((child) => (!child.roles || child.roles.includes(user?.role)) && (!child.commissionOnly || canViewCommission(user)))
                       .map((child) => (
                         <NavLink
                           key={child.to}

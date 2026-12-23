@@ -18,6 +18,8 @@ const userSchema = new mongoose.Schema(
 			enum: USER_ROLES,
 			required: true,
 		},
+		// HOD commission visibility is granted explicitly by an admin or superadmin.
+		commissionAccess: { type: Boolean, default: false },
 		departments: {
 			type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Department" }],
 			default: [],

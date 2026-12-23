@@ -1,7 +1,12 @@
-import { COMMISSION_VIEW_ROLES, ROLES, isHod, isStaffRole } from '../constants/roles';
+import { ROLES, isHod, isStaffRole } from '../constants/roles';
 
 // Premium employees never see commission.
-export const canViewCommission = (user) => Boolean(user) && COMMISSION_VIEW_ROLES.includes(user.role);
+export const canViewCommission = (user) => Boolean(user) && (
+  user.role === ROLES.SUPERADMIN ||
+  user.role === ROLES.ADMIN ||
+  user.role === ROLES.EMP_COMMISSION ||
+  (user.role === ROLES.HOD && user.commissionAccess === true)
+);
 
 // Same rule as the server. Without a transaction (adding one) any role but premium employee may.
 // For an existing one: a HOD inside their departments, a commission employee on their own entries.

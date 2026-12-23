@@ -1,9 +1,11 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { isAuthenticated } from './lib/session';
 import { CATALOG_TABS } from './constants/catalogs';
-import { COMMISSION_VIEW_ROLES, MASTER_VIEW_ROLES } from './constants/roles';
+import { MASTER_VIEW_ROLES } from './constants/roles';
 import AppLayout from './components/layout/AppLayout';
 import ProtectedRoute from './routes/ProtectedRoute';
+import { useMe } from './hooks/useAuth';
+import { canViewCommission } from './lib/commission';
 import LoginPage from './pages/auth/LoginPage';
 import HomePage from './pages/home/HomePage';
 import Transactions from './pages/transactions/TransactionListPage';
@@ -28,6 +30,11 @@ import CustomerDataPage from './pages/customer-data/CustomerDataPage';
 function PublicOnly({ children }) {
   if (isAuthenticated()) return <Navigate to="/" replace />;
   return children;
+}
+
+function CommissionProtectedRoute({ children }) {
+  const { data: user } = useMe();
+  return canViewCommission(user) ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -55,9 +62,7 @@ export default function App() {
           <Route
             path="commission-entries"
             element={
-              <ProtectedRoute roles={COMMISSION_VIEW_ROLES}>
-                <CommissionEntryPage />
-              </ProtectedRoute>
+              <CommissionProtectedRoute><CommissionEntryPage /></CommissionProtectedRoute>
             }
           />
           <Route path="reports">
@@ -72,9 +77,7 @@ export default function App() {
             <Route
               path="commission"
               element={
-                <ProtectedRoute roles={COMMISSION_VIEW_ROLES}>
-                  <CommissionReport />
-                </ProtectedRoute>
+                <CommissionProtectedRoute><CommissionReport /></CommissionProtectedRoute>
               }
             />
           </Route>
@@ -111,7 +114,15 @@ export default function App() {
               path="agent"
               element={
                 <ProtectedRoute roles={MASTER_VIEW_ROLES}>
-                  <AgentListPage />
+                  <AgentListPage recordType="agent" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="sales-person"
+              element={
+                <ProtectedRoute roles={MASTER_VIEW_ROLES}>
+                  <AgentListPage recordType="sales" />
                 </ProtectedRoute>
               }
             />

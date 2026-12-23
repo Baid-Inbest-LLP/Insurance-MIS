@@ -9,7 +9,10 @@
     "build": "echo \"Server runs directly with Node\"",
     "migrate:commission-workflow": "node src/scripts/migrateCommissionWorkflow.js",
     "migrate:policy-activity": "node src/scripts/migratePolicyActivity.js",
-    "migrate:agent-types": "node src/scripts/migrateAgentTypes.js"
+    "migrate:agent-types": "node src/scripts/migrateAgentTypes.js",
+    "migrate:agent-name-type-index": "node src/scripts/migrateAgentNameTypeIndex.js",
+    "migrate:agent-bqp-links": "node src/scripts/migrateAgentBqpLinks.js",
+    "migrate:hod-commission-access": "node src/scripts/migrateHodCommissionAccess.js"
   },
   "dependencies": {
     "@sparticuz/chromium": "^143.0.4",

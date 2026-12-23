@@ -21,6 +21,7 @@ import Skeleton, { SkeletonText } from '../../components/common/Skeleton';
 import DepartmentsField from './DepartmentsField';
 import {
   ASSIGNABLE_ROLES,
+  ROLES,
   isStaffRole,
   isSuperAdmin,
   roleLabel,
@@ -34,7 +35,7 @@ const STRONG_PASSWORD_PATTERN =
 export default function SettingsPage() {
   const { data: user } = useMe();
   const isSuperadmin = isSuperAdmin(user?.role);
-  const canManageUsers = isSuperadmin;
+  const canManageUsers = isSuperadmin || user?.role === ROLES.ADMIN;
 
   const [showCreate, setShowCreate] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
@@ -81,6 +82,7 @@ export default function SettingsPage() {
       password: '',
       role: '',
       departments: [],
+      commissionAccess: false,
     },
   });
   const createRole = watchCreate('role');
@@ -113,6 +115,7 @@ export default function SettingsPage() {
       role: '',
       isActive: true,
       departments: [],
+      commissionAccess: false,
     },
   });
   const editRole = watchEdit('role');
@@ -124,6 +127,7 @@ export default function SettingsPage() {
         userName: data.userName,
         password: data.password,
         role: data.role,
+        commissionAccess: data.role === ROLES.HOD && Boolean(data.commissionAccess),
         ...(isStaffRole(data.role) ? { departments: data.departments } : {}),
       });
       notifications.show({
@@ -164,7 +168,7 @@ export default function SettingsPage() {
 
   const closeCreateModal = () => {
     setShowCreate(false);
-    resetCreate({ name: '', userName: '', password: '', role: '', departments: [] });
+    resetCreate({ name: '', userName: '', password: '', role: '', departments: [], commissionAccess: false });
   };
 
   const requestCloseCreateModal = () => {
@@ -196,6 +200,7 @@ export default function SettingsPage() {
       role: u.role,
       isActive: u.isActive !== false,
       departments: (u.departments ?? []).map((d) => d._id),
+      commissionAccess: u.commissionAccess === true,
     });
   };
 
@@ -207,6 +212,7 @@ export default function SettingsPage() {
       role: '',
       isActive: true,
       departments: [],
+      commissionAccess: false,
     });
   };
 
@@ -239,9 +245,12 @@ export default function SettingsPage() {
         data: {
           name: data.name,
           userName: data.userName,
-          ...(isSuperAdmin(editingUser.role) ? {} : { role: data.role }),
+          ...(isSuperAdmin(editingUser.role) || user?.role === ROLES.ADMIN ? {} : { role: data.role }),
           isActive: Boolean(data.isActive),
           ...(isStaffRole(data.role) ? { departments: data.departments } : {}),
+          ...(data.role === ROLES.HOD && editingUser?._id !== user?._id
+            ? { commissionAccess: Boolean(data.commissionAccess) }
+            : {}),
         },
       });
       notifications.show({ message: 'User updated', color: 'green' });
@@ -388,7 +397,7 @@ export default function SettingsPage() {
                 {...registerCreate('role', { required: 'Role is required' })}
               >
                 <option value="">Select role</option>
-                {ASSIGNABLE_ROLES.map((role) => (
+                {(isSuperadmin ? ASSIGNABLE_ROLES : [ROLES.HOD]).map((role) => (
                   <option key={role} value={role}>
                     {roleLabel(role)}
                   </option>
@@ -402,6 +411,22 @@ export default function SettingsPage() {
                 errors={createErrors}
                 departments={activeDepartments}
               />
+            )}
+
+            {createRole === ROLES.HOD && (
+              <FormField
+                label="Commission Access"
+                hint="Allow this HOD to view and manage commission information."
+              >
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    {...registerCreate('commissionAccess')}
+                  />
+                  <span>Give commission access</span>
+                </label>
+              </FormField>
             )}
 
             <FormField label="Password" error={createErrors.password} hint={PASSWORD_POLICY_LABEL}>
@@ -468,6 +493,7 @@ export default function SettingsPage() {
                       <th className="text-center">User Name</th>
                       <th className="text-center">Role</th>
                       <th className="text-center">Departments</th>
+                      <th className="text-center">Commission Access</th>
                       <th className="text-center">Status</th>
                       <th className="text-center">Actions</th>
                     </tr>
@@ -476,7 +502,9 @@ export default function SettingsPage() {
                     {users.map((u, index) => {
                       const isTargetSuperadmin = u.role === 'superadmin';
                       const isSelf = u._id === user?._id;
-                      const canEdit = isSuperadmin && (isSelf || !isTargetSuperadmin);
+                      const canEdit =
+                        (isSuperadmin || (user?.role === ROLES.ADMIN && u.role === ROLES.HOD)) &&
+                        (isSelf || !isTargetSuperadmin);
                       const deleteDisabled = !isSuperadmin || isTargetSuperadmin || isSelf;
                       return (
                         <tr key={u._id}>
@@ -498,6 +526,11 @@ export default function SettingsPage() {
                             ) : (
                               '—'
                             )}
+                          </td>
+                          <td className="text-center">
+                            {u.role === ROLES.HOD
+                              ? u.commissionAccess ? 'Enabled' : 'Restricted'
+                              : '—'}
                           </td>
                           <td className="text-center">
                             <span
@@ -584,7 +617,7 @@ export default function SettingsPage() {
               />
             </FormField>
 
-            {!isSuperAdmin(editingUser?.role) && (
+            {isSuperadmin && !isSuperAdmin(editingUser?.role) && (
               <FormField label="Role" error={editErrors.role}>
                 <select
                   className="input-field"
@@ -605,6 +638,29 @@ export default function SettingsPage() {
                 errors={editErrors}
                 departments={editUserDepartmentOptions}
               />
+            )}
+
+            {editRole === ROLES.HOD && editingUser?._id !== user?._id && (
+              <FormField
+                label="Commission Access"
+                hint="Allow this HOD to view and manage commission information."
+              >
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <Controller
+                    name="commissionAccess"
+                    control={controlEdit}
+                    render={({ field }) => (
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4"
+                        checked={Boolean(field.value)}
+                        onChange={(event) => field.onChange(event.target.checked)}
+                      />
+                    )}
+                  />
+                  <span>Give commission access</span>
+                </label>
+              </FormField>
             )}
 
             <FormField

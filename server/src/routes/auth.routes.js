@@ -17,7 +17,7 @@ router.post(
   '/register',
   validate(registerSchema),
   authenticate,
-  authorize('superadmin'),
+  authorize('superadmin', 'admin'),
   authController.register,
 );
 router.post('/logout', authenticate, authController.logout);

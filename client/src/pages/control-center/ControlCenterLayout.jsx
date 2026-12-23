@@ -15,6 +15,7 @@ const tabs = [
     roles: MASTER_VIEW_ROLES,
   })),
   { label: 'Agents', to: `${ROUTES.CONTROL_CENTER}/agent`, roles: MASTER_VIEW_ROLES },
+  { label: 'Sales Persons', to: `${ROUTES.CONTROL_CENTER}/sales-person`, roles: MASTER_VIEW_ROLES },
 ];
 
 export default function ControlCenterLayout() {

@@ -4,6 +4,7 @@ import { notifications } from "@mantine/notifications";
 import { useIsSuperAdmin } from "../../hooks/useAuth";
 import {
 	useAgents,
+	useBqps,
 	useCreateAgent,
 	useDeleteAgent,
 	useUpdateAgent,
@@ -18,22 +19,16 @@ import Skeleton from "../../components/common/Skeleton";
 import ExcelImportTools from "../../components/common/ExcelImportTools";
 import { masterApi } from "../../api/master.api";
 
-const AGENT_TYPES = [
-	{ value: "agent", label: "Agent" },
-	{ value: "sales", label: "Sales" },
-	{ value: "self", label: "Self" },
-];
-const EMPTY_FORM = { name: "", type: "agent", isActive: true };
+const EMPTY_FORM = { name: "", reference: "", bqpId: "", bqpDepartmentId: "", isActive: true };
 const AGENT_IMPORT_COLUMNS = [
 	{ key: "name", label: "Name", width: 28 },
-	{ key: "type", label: "Agent Type", width: 18 },
 	{ key: "reference", label: "Reference", width: 24 },
 	{ key: "bqp", label: "BQP", width: 24 },
 	{ key: "isActive", label: "Is Active", width: 14 },
 ];
 
 // Agents are shared by every department, so unlike the other master lists there is no department to pick.
-export default function AgentListPage() {
+export default function AgentListPage({ recordType = "agent" }) {
 	const canManage = useIsSuperAdmin();
 	const [search, setSearch] = useState("");
 	// "new" while adding, the agent being edited, or null when the modal is closed.
@@ -51,6 +46,7 @@ export default function AgentListPage() {
 	} = useAgents({
 		includeInactive: canManage,
 	});
+	const { data: bqps = [] } = useBqps();
 	const createAgent = useCreateAgent();
 	const updateAgent = useUpdateAgent();
 	const deleteAgent = useDeleteAgent();
@@ -58,13 +54,19 @@ export default function AgentListPage() {
 		register,
 		handleSubmit,
 		reset,
+		watch,
+		setValue,
 		control,
 		formState: { errors, isSubmitting, isDirty },
 	} = useForm({ defaultValues: EMPTY_FORM });
+	const selectedBqpId = watch("bqpId");
+	const selectedBqpDepartmentId = watch("bqpDepartmentId");
 
 	const term = search.trim().toLowerCase();
+	const isSales = recordType === "sales";
 	const visibleAgents = agents.filter((agent) =>
-		agent.name.toLowerCase().includes(term),
+		(isSales ? (agent.type ?? "agent") === "sales" : (agent.type ?? "agent") !== "sales") &&
+		(agent.name.toLowerCase().includes(term) || agent.bqp?.toLowerCase().includes(term)),
 	);
 
 	const openModal = (agent) => {
@@ -72,7 +74,7 @@ export default function AgentListPage() {
 		reset(
 			agent === "new"
 				? EMPTY_FORM
-				: { name: agent.name, type: agent.type ?? "agent", isActive: agent.isActive },
+				: { name: agent.name, reference: agent.reference ?? "", bqpId: agent.bqpId ?? "", bqpDepartmentId: agent.bqpDepartmentId ?? "", isActive: agent.isActive },
 		);
 	};
 
@@ -101,14 +103,14 @@ export default function AgentListPage() {
 			return;
 		}
 		try {
-			if (isNew) await createAgent.mutateAsync({ name: data.name, type: data.type });
+			if (isNew) await createAgent.mutateAsync({ name: data.name, type: recordType, reference: data.reference, bqpId: data.bqpId, bqpDepartmentId: data.bqpDepartmentId });
 			else
 				await updateAgent.mutateAsync({
 					id: editing._id,
-					data: { name: data.name, type: data.type, isActive: Boolean(data.isActive) },
+					data: { name: data.name, type: recordType, reference: data.reference, bqpId: data.bqpId, bqpDepartmentId: data.bqpDepartmentId, isActive: Boolean(data.isActive) },
 				});
 			notifications.show({
-				message: isNew ? "Agent added" : "Agent updated",
+				message: isNew ? `${isSales ? "Sales person" : "Agent"} added` : "Record updated",
 				color: "green",
 			});
 			closeModal();
@@ -123,7 +125,7 @@ export default function AgentListPage() {
 	const handleDelete = () => {
 		deleteAgent.mutate(confirmDelete._id, {
 			onSuccess: () =>
-				notifications.show({ message: "Agent deleted", color: "green" }),
+				notifications.show({ message: `${isSales ? "Sales person" : "Agent"} deleted`, color: "green" }),
 			onError: (err) =>
 				notifications.show({
 					message: getApiErrorMessage(err, "Delete failed"),
@@ -136,29 +138,30 @@ export default function AgentListPage() {
 	return (
 		<div>
 			<ControlCenterToolbar
-				title="Agent"
-				subtitle={`Shared by all departments · ${agents.length} agent${agents.length !== 1 ? "s" : ""}`}
+				title={isSales ? "Sales Persons" : "Agents"}
+				subtitle={`Shared by all departments · ${visibleAgents.length} ${isSales ? "sales person" : "agent"}${visibleAgents.length !== 1 ? "s" : ""}`}
 				search={search}
 				onSearchChange={setSearch}
-				searchPlaceholder="Search agents..."
+				searchPlaceholder={`Search ${isSales ? "sales persons" : "agents"}...`}
 				showAction={canManage}
-				actionLabel="Add Agent"
+				actionLabel={isSales ? "Add Sales Person" : "Add Agent"}
 				onAction={() => openModal("new")}
 			/>
 			{canManage && (
 				<div className="mb-4 flex justify-end">
 					<ExcelImportTools
-						title="Agents"
-						description="Upload Agent, Sales, or Self master records."
-						filename="agents-template.xlsx"
-						sheetName="Agents"
+						title={isSales ? "Sales Persons" : "Agents"}
+						description={`Upload ${isSales ? "sales person" : "agent"} master records.`}
+						filename={`${recordType}-template.xlsx`}
+						sheetName={isSales ? "Sales Persons" : "Agents"}
 						columns={AGENT_IMPORT_COLUMNS}
-						requiredKeys={["name"]}
-						previewImport={(file) => masterApi.previewImport("agents", file)}
+						requiredKeys={["name", "bqp"]}
+						previewImport={(file, params) => masterApi.previewImport("agents", file, params)}
 						confirmImport={(data) => masterApi.confirmImport("agents", data)}
-						onImported={() => {
+						importParams={{ type: recordType }}
+						 onImported={() => {
 							refetch();
-							notifications.show({ message: "Agents imported", color: "green" });
+							notifications.show({ message: `${isSales ? "Sales persons" : "Agents"} imported`, color: "green" });
 						}}
 					/>
 				</div>
@@ -182,9 +185,9 @@ export default function AgentListPage() {
 				) : visibleAgents.length === 0 ? (
 					<div className="text-center py-16">
 						<p className="company-empty-title">
-							{agents.length === 0
-								? "No agents yet"
-								: "No agents match your search"}
+							{visibleAgents.length === 0
+								? `No ${isSales ? "sales persons" : "agents"} yet`
+								: `No ${isSales ? "sales persons" : "agents"} match your search`}
 						</p>
 					</div>
 				) : (
@@ -194,7 +197,8 @@ export default function AgentListPage() {
 								<tr>
 									<th className="text-center">S.No.</th>
 									<th className="text-center">Name</th>
-									<th className="text-center">Type</th>
+									<th className="text-center">Reference</th>
+									<th className="text-center">BQP</th>
 									<th className="text-center">Status</th>
 									{canManage && <th className="text-center">Actions</th>}
 								</tr>
@@ -204,7 +208,8 @@ export default function AgentListPage() {
 									<tr key={agent._id}>
 										<td className="text-center">{index + 1}</td>
 										<td className="settings-user-name">{agent.name}</td>
-										<td className="text-center">{AGENT_TYPES.find((item) => item.value === (agent.type ?? "agent"))?.label ?? "Agent"}</td>
+										<td className="text-center">{agent.reference || "-"}</td>
+										<td className="text-center">{agent.bqp || "-"}</td>
 										<td className="text-center">
 											<span
 												className={
@@ -221,12 +226,12 @@ export default function AgentListPage() {
 												<RowActions
 													onEdit={() => openModal(agent)}
 													onDelete={() => setConfirmDelete(agent)}
-													editProps={{
-														title: "Edit Agent",
+														editProps={{
+																title: isSales ? "Edit Sales Person" : "Edit Agent",
 														ariaLabel: `Edit ${agent.name}`,
 													}}
-													deleteProps={{
-														title: "Delete Agent",
+															deleteProps={{
+																title: isSales ? "Delete Sales Person" : "Delete Agent",
 														ariaLabel: `Delete ${agent.name}`,
 													}}
 												/>
@@ -264,12 +269,12 @@ export default function AgentListPage() {
 
 			<FormModal
 				open={Boolean(editing)}
-				title={isNew ? "Add Agent" : "Edit Agent"}
-				subtitle={isNew ? "Enter the agent's name" : editing?.name}
+					title={isNew ? (isSales ? "Add Sales Person" : "Add Agent") : (isSales ? "Edit Sales Person" : "Edit Agent")}
+						subtitle={isNew ? "Enter the name and BQP" : editing?.name}
 				onClose={requestClose}
 				onSubmit={handleSubmit(onSubmit)}
 				submitting={isSubmitting}
-				submitLabel={isNew ? "Add Agent" : "Save changes"}
+					submitLabel={isNew ? (isSales ? "Add Sales Person" : "Add Agent") : "Save changes"}
 			>
 				<FormField label="Name" error={errors.name}>
 					<input
@@ -285,9 +290,27 @@ export default function AgentListPage() {
 					/>
 				</FormField>
 
-				<FormField label="Type" error={errors.type}>
-					<select className="input-field" {...register("type", { required: "Type is required" })}>
-						{AGENT_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+				<FormField label="Reference" error={errors.reference}>
+					<input
+						className="input-field"
+						placeholder="Enter reference"
+						{...register("reference", { maxLength: { value: 200, message: "Reference must not exceed 200 characters" } })}
+					/>
+				</FormField>
+
+				<FormField label="BQP" error={errors.bqpId}>
+					<select
+						className="input-field"
+						value={selectedBqpId && selectedBqpDepartmentId ? `${selectedBqpDepartmentId}|${selectedBqpId}` : ""}
+						{...register("bqpId", { required: "BQP is required" })}
+						onChange={(event) => {
+							const [departmentId, bqpId] = event.target.value.split("|");
+							setValue("bqpId", bqpId || "", { shouldDirty: true, shouldValidate: true });
+							setValue("bqpDepartmentId", departmentId || "", { shouldDirty: true, shouldValidate: true });
+						}}
+					>
+						<option value="">Select BQP</option>
+						{bqps.map((bqp) => <option key={`${bqp.departmentId}|${bqp._id}`} value={`${bqp.departmentId}|${bqp._id}`}>{bqp.name}</option>)}
 					</select>
 				</FormField>
 

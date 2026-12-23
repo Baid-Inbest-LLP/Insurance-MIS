@@ -21,6 +21,7 @@ import { ROUTES } from "../../constants";
 import { ROLES } from "../../constants/roles";
 import { useMe } from "../../hooks/useAuth";
 import { useDashboard } from "../../hooks/useDashboard";
+import { canViewCommission } from "../../lib/commission";
 import {
   formatCompactCurrency,
   formatCurrency,
@@ -568,7 +569,7 @@ export default function HomePage() {
   const isManagementUser = [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD].includes(
     user?.role,
   );
-  const canSeeCommission = isManagementUser || isCommissionEmployee;
+  const canSeeCommission = canViewCommission(user);
   const [chartMetrics, setChartMetrics] = useState({ products: "premium", companies: "premium", sources: "premium", offices: "premium", businessTypes: "premium" });
   const [recentMetric, setRecentMetric] = useState("premium");
   const setChartMetric = (chart, metric) =>
@@ -582,7 +583,7 @@ export default function HomePage() {
     navigate(
       `/transactions?${new URLSearchParams({ ...params, ...extra }).toString()}`,
     );
-  const commissionDashboards = user?.role && user.role !== ROLES.EMP_PREMIUM ? (
+  const commissionDashboards = canSeeCommission ? (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
       <DashboardPanel heading="Received vs Pending Commission" section="commission-status" periodKey="commission-status" years={years} onDrillDown={drillDown}>
         {({ data }) => <Ranking rows={data?.commissionStatus ?? []} onSelect={() => {}} />}
@@ -599,7 +600,7 @@ export default function HomePage() {
       {commissionDashboards}
       <div className="dashboard-grid-trend-company">
         <DashboardPanel
-          heading={isCommissionEmployee ? "Monthly Commission" : isManagementUser ? "Monthly Premium vs Commission" : "Monthly Premium Collection"}
+          heading={isCommissionEmployee ? "Monthly Commission" : canSeeCommission && isManagementUser ? "Monthly Premium vs Commission" : "Monthly Premium Collection"}
           section="monthly"
           periodKey="monthly"
           years={years}
@@ -621,7 +622,7 @@ export default function HomePage() {
                     tick={{ fontSize: 11 }}
                   />
                   <Tooltip content={<PremiumTooltip />} cursor={false} />
-                  {!isCommissionEmployee && isManagementUser && <Legend verticalAlign="top" align="right" iconType="square" wrapperStyle={{ fontSize: 12 }} />}
+                  {!isCommissionEmployee && canSeeCommission && isManagementUser && <Legend verticalAlign="top" align="right" iconType="square" wrapperStyle={{ fontSize: 12 }} />}
                   <Bar
                     dataKey={isCommissionEmployee ? "commission" : "premium"}
                     name={isCommissionEmployee ? "Commission" : "Premium"}
@@ -636,7 +637,7 @@ export default function HomePage() {
                       />
                     ))}
                   </Bar>
-                  {!isCommissionEmployee && isManagementUser && <Bar dataKey="receivedCommission" name="Commission Received" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />}
+                  {!isCommissionEmployee && canSeeCommission && isManagementUser && <Bar dataKey="receivedCommission" name="Commission Received" fill="#c38a29" radius={[4, 4, 0, 0]} activeBar={false} />}
                 </BarChart>
               </ResponsiveContainer>
             ) : (
@@ -652,11 +653,11 @@ export default function HomePage() {
           onDrillDown={drillDown}
         >
           {({ data, drillDown: open }) => {
-            const metric = isCommissionEmployee ? "commission" : chartMetrics.products;
+            const metric = isCommissionEmployee ? "commission" : canSeeCommission ? chartMetrics.products : "premium";
             const rows = topProductsWithOthers(data?.productTypes ?? [], metric);
             return rows.length ? (
               <>
-                {isManagementUser && <MetricToggle value={chartMetrics.products} onChange={(value) => setChartMetric("products", value)} />}
+                {canSeeCommission && isManagementUser && <MetricToggle value={chartMetrics.products} onChange={(value) => setChartMetric("products", value)} />}
                 <ResponsiveContainer width="100%" height={185}>
                   <PieChart>
                     <Pie
@@ -695,7 +696,7 @@ export default function HomePage() {
           heading={
             isCommissionEmployee
               ? "Insurer Wise Commission"
-              : isManagementUser
+              : canSeeCommission && isManagementUser
                 ? "Insurer-wise Premium vs Commission"
                 : "Insurer-wise Premium"
           }
@@ -712,9 +713,9 @@ export default function HomePage() {
             // while keeping enough room for the axis and legend.
             const chartHeight = Math.min(300, Math.max(180, rows.length * 42 + 55));
             const showCommission = isCommissionEmployee || Boolean(
-              isManagementUser && data?.permissions?.companyCommission,
+              canSeeCommission && isManagementUser && data?.permissions?.companyCommission,
             );
-            const metric = isCommissionEmployee ? "commission" : chartMetrics.companies;
+            const metric = isCommissionEmployee ? "commission" : canSeeCommission ? chartMetrics.companies : "premium";
             const openCompany = (event) => {
               const row = event?.payload ?? event;
               if (row?.isDrillable) open({ insurer: row.id });
@@ -775,7 +776,7 @@ export default function HomePage() {
         <div className="space-y-4">
           <DashboardPanel
             heading={
-              isCommissionEmployee || chartMetrics.sources === "commission"
+              isCommissionEmployee || (canSeeCommission && chartMetrics.sources === "commission")
                 ? "Source by Commission"
                 : "Source by Premium"
             }
@@ -784,11 +785,11 @@ export default function HomePage() {
             years={years}
             onDrillDown={drillDown}
           >
-            {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.sources} onChange={(value) => setChartMetric("sources", value)} />}</><Ranking rows={data?.sources ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.sources} onSelect={(row) => open({ source: row.id })} /></>}
+            {({ data, drillDown: open }) => <><>{canSeeCommission && isManagementUser && <MetricToggle value={chartMetrics.sources} onChange={(value) => setChartMetric("sources", value)} />}</><Ranking rows={data?.sources ?? []} metric={isCommissionEmployee ? "commission" : canSeeCommission ? chartMetrics.sources : "premium"} onSelect={(row) => open({ source: row.id })} /></>}
           </DashboardPanel>
           <DashboardPanel
             heading={
-              isCommissionEmployee || chartMetrics.offices === "commission"
+              isCommissionEmployee || (canSeeCommission && chartMetrics.offices === "commission")
                 ? "Office by Commission"
                 : "Office by Premium"
             }
@@ -797,14 +798,14 @@ export default function HomePage() {
             years={years}
             onDrillDown={drillDown}
           >
-            {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.offices} onChange={(value) => setChartMetric("offices", value)} />}</><Ranking rows={data?.offices ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.offices} onSelect={(row) => open({ branch: row.id })} /></>}
+            {({ data, drillDown: open }) => <><>{canSeeCommission && isManagementUser && <MetricToggle value={chartMetrics.offices} onChange={(value) => setChartMetric("offices", value)} />}</><Ranking rows={data?.offices ?? []} metric={isCommissionEmployee ? "commission" : canSeeCommission ? chartMetrics.offices : "premium"} onSelect={(row) => open({ branch: row.id })} /></>}
           </DashboardPanel>
         </div>
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <DashboardPanel
           heading={
-            isCommissionEmployee || chartMetrics.businessTypes === "commission"
+            isCommissionEmployee || (canSeeCommission && chartMetrics.businessTypes === "commission")
               ? "Business Type by Commission"
               : "Business Type by Premium"
           }
@@ -813,7 +814,7 @@ export default function HomePage() {
           years={years}
           onDrillDown={drillDown}
         >
-          {({ data, drillDown: open }) => <><>{isManagementUser && <MetricToggle value={chartMetrics.businessTypes} onChange={(value) => setChartMetric("businessTypes", value)} />}</><Ranking rows={data?.businessTypes ?? []} metric={isCommissionEmployee ? "commission" : chartMetrics.businessTypes} onSelect={(row) => open({ businessType: row.id })} /></>}
+            {({ data, drillDown: open }) => <><>{canSeeCommission && isManagementUser && <MetricToggle value={chartMetrics.businessTypes} onChange={(value) => setChartMetric("businessTypes", value)} />}</><Ranking rows={data?.businessTypes ?? []} metric={isCommissionEmployee ? "commission" : canSeeCommission ? chartMetrics.businessTypes : "premium"} onSelect={(row) => open({ businessType: row.id })} /></>}
         </DashboardPanel>
         <DashboardPanel
           heading={isCommissionEmployee ? "Recent Commission Entries / Received" : "Recent Policies"}
@@ -823,7 +824,7 @@ export default function HomePage() {
           onDrillDown={drillDown}
         >
           {({ data }) => (
-            (isCommissionEmployee || (isManagementUser && recentMetric === "commission")) ? (
+            (isCommissionEmployee || (canSeeCommission && isManagementUser && recentMetric === "commission")) ? (
               <>
               {!isCommissionEmployee && <MetricToggle value={recentMetric} onChange={setRecentMetric} />}
               <RecentCommissionEntries
@@ -833,7 +834,7 @@ export default function HomePage() {
               </>
             ) : (
               <>
-              {isManagementUser && <MetricToggle value={recentMetric} onChange={setRecentMetric} />}
+              {canSeeCommission && isManagementUser && <MetricToggle value={recentMetric} onChange={setRecentMetric} />}
               <RecentPolicies
                 rows={data?.recentPolicies ?? []}
                 onSelect={(row) => navigate(`${ROUTES.TRANSACTIONS}/${row._id}`)}

@@ -17,8 +17,8 @@ const booleanValue = (value, fallback = true) => {
 
 const RESOURCE_CONFIG = {
   agents: {
-    columns: ['Name', 'Agent Type', 'Reference', 'BQP', 'Is Active'],
-    required: ['Name'],
+    columns: ['Name', 'BQP', 'Is Active'],
+    required: ['Name', 'BQP'],
   },
   departments: {
     columns: ['Name', 'Code', 'Is Active'],
@@ -78,29 +78,44 @@ const get = (data, label) => {
 
 const duplicateInRows = (rows, value, field) => rows.some((row) => row.data[field] === value);
 
-const validateAgentRows = async (rows) => {
+const validateAgentRows = async (rows, { type: selectedType } = {}) => {
   const [liveAgents, bqpMasters] = await Promise.all([
-    Agent.find({ deletedAt: null }).select('name').lean(),
-    Master.find({ slug: 'bqp' }).select('items.name items.deletedAt').lean(),
+    Agent.find({ deletedAt: null }).select('name type').lean(),
+    Master.find({ slug: 'bqp' }).select('department items.name items._id items.isActive items.deletedAt').lean(),
   ]);
-  const names = new Set(liveAgents.map((agent) => key(agent.name)));
-  const bqpNames = new Set(bqpMasters.flatMap((master) => (master.items ?? []).filter((item) => !item.deletedAt).map((item) => key(item.name))));
+  const names = new Set(liveAgents.map((agent) => `${key(agent.name)}|${key(agent.type || 'agent')}`));
+  const bqpMatches = new Map();
+  for (const master of bqpMasters) {
+    for (const item of master.items ?? []) {
+      if (item.isActive && !item.deletedAt && item.name) {
+        const nameKey = key(item.name);
+        const matches = bqpMatches.get(nameKey) ?? [];
+        matches.push({ bqpId: item._id, bqpDepartmentId: master.department, bqp: item.name });
+        bqpMatches.set(nameKey, matches);
+      }
+    }
+  }
   const fileNames = new Set();
   return rows.map((row) => {
     const data = row.data;
     const errors = [];
     const name = normalize(get(data, 'Name'));
-    const type = key(get(data, 'Agent Type') || 'agent');
+    const type = key(selectedType || get(data, 'Agent Type') || 'agent');
     const bqp = normalize(get(data, 'BQP'));
+    const bqpOptions = bqpMatches.get(key(bqp)) ?? [];
     const active = booleanValue(get(data, 'Is Active'));
     if (!name) errors.push('Name is required');
-    if (!['agent', 'sales', 'self'].includes(type)) errors.push('Agent Type must be Agent, Sales, or Self');
+    if (!bqp) errors.push('BQP is required');
+    if (!['agent', 'sales'].includes(type)) errors.push('Agent Type must be Agent or Sales');
     if (active === null) errors.push('Is Active must be Yes or No');
-    if (bqp && !bqpNames.has(key(bqp))) errors.push('BQP was not found in the active BQP master list');
-    if (names.has(key(name))) errors.push('An agent with this name already exists');
-    if (fileNames.has(key(name))) errors.push('Duplicate name in this file');
-    fileNames.add(key(name));
-    return { ...row, normalized: { name, type, reference: normalize(get(data, 'Reference')), bqp, isActive: active ?? true }, errors };
+    if (bqp && bqpOptions.length === 0) errors.push('BQP was not found in the active BQP master list');
+    if (bqpOptions.length > 1) errors.push('BQP name is ambiguous across departments');
+    const nameTypeKey = `${key(name)}|${type}`;
+    if (names.has(nameTypeKey)) errors.push('This name already exists in the same category');
+    if (fileNames.has(nameTypeKey)) errors.push('Duplicate name in this file for the same category');
+    fileNames.add(nameTypeKey);
+    const selectedBqp = bqpOptions[0];
+    return { ...row, normalized: { name, type, reference: normalize(get(data, 'Reference')), ...(selectedBqp ?? { bqp }), isActive: active ?? true }, errors };
   });
 };
 
@@ -171,17 +186,17 @@ const validateCatalogRows = async (rows, { departmentId, slug }) => {
 };
 
 const validateRows = async (resource, rows, options = {}) => {
-  if (resource === 'agents') return validateAgentRows(rows);
+  if (resource === 'agents') return validateAgentRows(rows, options);
   if (resource === 'departments') return validateDepartmentRows(rows);
   if (resource === 'branches') return validateBranchRows(rows);
   return validateCatalogRows(rows, options);
 };
 
-export const previewImport = async ({ resource, buffer, departmentId, slug }) => {
+export const previewImport = async ({ resource, buffer, departmentId, slug, type }) => {
   const config = getConfig(resource);
   const parsed = await readRows(buffer);
   const headerInfo = validateHeaders(parsed.headers, config);
-  const rows = await validateRows(resource, parsed.rows, { departmentId, slug });
+  const rows = await validateRows(resource, parsed.rows, { departmentId, slug, type });
   return {
     resource,
     headers: parsed.headers,
@@ -194,9 +209,9 @@ export const previewImport = async ({ resource, buffer, departmentId, slug }) =>
   };
 };
 
-export const confirmImport = async ({ resource, rows, departmentId, slug }) => {
+export const confirmImport = async ({ resource, rows, departmentId, slug, type }) => {
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS) throw ApiError.badRequest('Import rows are required and must be within the row limit');
-  const validated = await validateRows(resource, rows.map((row, index) => ({ rowNumber: row.rowNumber || index + 2, data: row.data || row })), { departmentId, slug });
+  const validated = await validateRows(resource, rows.map((row, index) => ({ rowNumber: row.rowNumber || index + 2, data: row.data || row })), { departmentId, slug, type });
   const invalid = validated.filter((row) => row.errors.length > 0);
   if (invalid.length) throw ApiError.badRequest('Import validation failed', invalid.map((row) => ({ field: `row ${row.rowNumber}`, message: row.errors.join('; ') })));
 

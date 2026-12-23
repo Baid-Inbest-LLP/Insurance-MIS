@@ -10,6 +10,10 @@ const agentSchema = new mongoose.Schema(
     // Optional Control Centre metadata. Existing policy behavior only needs the
     // agent id/name, so older records remain valid when these are absent.
     reference: { type: String, trim: true, maxlength: 200 },
+    // BQP values are embedded in department master documents, so both the
+    // master item id and its department are stored for an unambiguous mapping.
+    bqpId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    bqpDepartmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Department', default: null },
     bqp: { type: String, trim: true, maxlength: 120 },
     isActive: { type: Boolean, default: true },
     deletedAt: { type: Date, default: null },
@@ -17,11 +21,13 @@ const agentSchema = new mongoose.Schema(
   { timestamps: true, strict: 'throw' },
 );
 
-// Names are unique ignoring case; soft-deleted agents are excluded.
+// A name may be used once for an Agent and once for a Sales Person. Duplicate
+// names within the same category are excluded for live records.
 agentSchema.index(
-  { name: 1 },
+  { name: 1, type: 1 },
   {
     unique: true,
+    name: 'agent_name_type_live_unique',
     collation: { locale: 'en', strength: 2 },
     partialFilterExpression: { deletedAt: { $type: 'null' } },
   },

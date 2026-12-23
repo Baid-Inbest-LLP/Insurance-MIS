@@ -188,6 +188,8 @@ export default function TransactionDetailPage() {
         <Detail label="Product Type">{t.productType}</Detail>
         <Detail label="Agent">{t.agent?.name}</Detail>
         <Detail label="Agent Type">{t.agent?.type ?? "agent"}</Detail>
+        <Detail label="Agent Reference">{t.agent?.reference}</Detail>
+        <Detail label="Agent BQP">{t.agent?.bqp}</Detail>
         <Detail label="BQP">{t.bqp?.name}</Detail>
         <Detail label="Source">{t.source}</Detail>
         <Detail label="Reference">{t.reference}</Detail>

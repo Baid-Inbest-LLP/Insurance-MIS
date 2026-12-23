@@ -5,7 +5,7 @@ import { validate } from '../middleware/validate.js';
 import * as masterValues from '../controllers/master-value.controller.js';
 import * as departments from '../controllers/department.controller.js';
 import * as agents from '../controllers/agent.controller.js';
-import { getLookups } from '../controllers/lookup.controller.js';
+import { getBqpOptions, getLookups } from '../controllers/lookup.controller.js';
 import * as masterImport from '../controllers/master-import.controller.js';
 import { uploadExcelInMemory } from '../middleware/upload.js';
 import { masterImportBodySchema, masterImportParamsSchema } from '../validators/master-import.validator.js';
@@ -59,6 +59,7 @@ router.get('/location-cities', master.getLocationCities);
 
 // Departments, branches and a department's master items for entry forms, in one call.
 router.get('/lookups', validate(lookupsQuerySchema, 'query'), getLookups);
+router.get('/bqps', authorize('superadmin', 'admin', 'hod'), getBqpOptions);
 
 router.get(
   '/departments',
@@ -124,10 +125,10 @@ router.delete(
   masterValues.deleteMasterItem,
 );
 
-router.get('/users', authorize('superadmin'), master.listUsers);
+router.get('/users', authorize('superadmin', 'admin'), master.listUsers);
 router.put(
   '/users/:id',
-  authorize('superadmin'),
+  authorize('superadmin', 'admin'),
   validate(userParamsSchema, 'params'),
   validate(updateUserSchema),
   master.updateUser,

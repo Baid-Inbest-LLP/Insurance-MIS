@@ -11,16 +11,23 @@ const agentNameSchema = z
   });
 
 const isActiveSchema = z.boolean({ invalid_type_error: 'isActive must be a boolean' });
-const agentTypeSchema = z.enum(['agent', 'sales', 'self'], {
-  message: 'Type must be Agent, Sales, or Self',
+const agentTypeSchema = z.enum(['agent', 'sales'], {
+  message: 'Type must be Agent or Sales',
 });
+const bqpSchema = z
+  .string({ invalid_type_error: 'BQP must be a string' })
+  .trim()
+  .min(1, 'BQP is required')
+  .max(120, 'BQP must not exceed 120 characters');
+const optionalBqpId = objectId('BQP').optional();
+const optionalBqpDepartmentId = objectId('BQP department').optional();
 
 export const createAgentSchema = z
-  .object({ name: agentNameSchema, type: agentTypeSchema.optional(), isActive: isActiveSchema.optional() })
+  .object({ name: agentNameSchema, type: agentTypeSchema.optional(), reference: z.string().trim().max(200).optional(), bqp: bqpSchema.optional(), bqpId: optionalBqpId, bqpDepartmentId: optionalBqpDepartmentId, isActive: isActiveSchema.optional() })
   .strict();
 
 export const updateAgentSchema = z
-  .object({ name: agentNameSchema.optional(), type: agentTypeSchema.optional(), isActive: isActiveSchema.optional() })
+  .object({ name: agentNameSchema.optional(), type: agentTypeSchema.optional(), reference: z.string().trim().max(200).optional(), bqp: bqpSchema.optional(), bqpId: optionalBqpId, bqpDepartmentId: optionalBqpDepartmentId, isActive: isActiveSchema.optional() })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Provide a name or active status to update',

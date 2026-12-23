@@ -51,3 +51,18 @@ export const getLookups = async ({ actor, department }) => {
 		masters,
 	};
 };
+
+// BQPs are department master values, while Agents are shared across departments.
+// Return one active, de-duplicated list for the Control Centre Agent/Sales forms.
+export const getBqpOptions = async () => {
+	const masters = await Master.find({ slug: 'bqp' }).select('department items.name items.isActive items.deletedAt').lean();
+	const values = new Map();
+	for (const master of masters) {
+		for (const item of master.items ?? []) {
+			if (item.isActive && !item.deletedAt && item.name) {
+				values.set(`${master.department}:${item._id}`, { _id: String(item._id), name: item.name.trim(), departmentId: String(master.department) });
+			}
+		}
+	}
+	return [...values.values()].sort((a, b) => a.name.localeCompare(b.name));
+};

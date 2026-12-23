@@ -15,6 +15,7 @@ export const registerSchema = z
     password: z.string().min(6, "Password must be at least 6 characters"),
     role: assignableRoleSchema,
     departments: departmentIdsSchema.optional(),
+    commissionAccess: z.boolean().optional(),
   })
   .refine((value) => !isStaffRole(value.role) || value.departments, {
     message: "At least one department is required for this role",

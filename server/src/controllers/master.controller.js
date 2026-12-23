@@ -61,11 +61,12 @@ export const getLocationCities = asyncHandler(async (_req, res) => {
 });
 
 const canManageUser = (actorRole, targetRole) =>
-  isSuperAdmin(actorRole) && targetRole !== ROLES.SUPERADMIN;
+  (isSuperAdmin(actorRole) && targetRole !== ROLES.SUPERADMIN) ||
+  (actorRole === ROLES.ADMIN && targetRole === ROLES.HOD);
 
 export const listUsers = asyncHandler(async (req, res) => {
   const users = await User.find()
-    .select("name userName role isActive departments")
+    .select("name userName role isActive departments commissionAccess")
     .populate("departments", "name")
     .sort({ createdAt: 1 })
     .lean();
@@ -82,15 +83,19 @@ export const updateUser = asyncHandler(async (req, res) => {
     throw ApiError.forbidden("You do not have permission to manage this user");
   }
 
-  const { name, userName, role, isActive, departments } = req.body;
+  const { name, userName, role, isActive, departments, commissionAccess } = req.body;
   const wasActive = user.isActive;
   const wasHod = isHod(user.role);
   if (name !== undefined) user.name = name;
   if (role !== undefined && role !== user.role) {
+    if (actor.role === ROLES.ADMIN) {
+      throw ApiError.forbidden("Admins cannot change an HOD's role");
+    }
     if (isSuperAdmin(user.role))
       throw ApiError.forbidden("Superadmin role cannot be changed");
     user.role = role;
     if (!isStaffRole(role)) user.departments = [];
+    if (!isHod(role)) user.commissionAccess = false;
   }
   if (departments !== undefined && isStaffRole(user.role)) {
     const addedDepartments = departments.filter(
@@ -115,6 +120,16 @@ export const updateUser = asyncHandler(async (req, res) => {
     user.isActive = isActive;
   }
 
+  if (commissionAccess !== undefined) {
+    if (!isHod(user.role)) {
+      throw ApiError.badRequest("Commission access can only be set for HOD users");
+    }
+    if (!canManageUser(actor.role, user.role) || isSelf) {
+      throw ApiError.forbidden("You do not have permission to change commission access");
+    }
+    user.commissionAccess = commissionAccess;
+  }
+
   const isNewHod = isHod(user.role) && !wasHod;
   const isReactivated = user.isActive && !wasActive;
   if (
@@ -129,6 +144,9 @@ export const updateUser = asyncHandler(async (req, res) => {
 
 export const deleteUser = asyncHandler(async (req, res) => {
   const actor = req.user;
+  if (actor.role === ROLES.ADMIN) {
+    throw ApiError.forbidden("Only superadmin can delete users");
+  }
   const user = await User.findById(req.params.id);
   if (!user) throw ApiError.notFound("User not found");
 

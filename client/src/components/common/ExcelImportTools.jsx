@@ -62,7 +62,8 @@ export default function ExcelImportTools({
       };
       if (previewImport && localResult.valid) {
         const response = await previewImport(selectedFile, importParams);
-        setResult(response.data.data);
+        // Keep the preview usable even if an endpoint returns an empty payload.
+        setResult(response?.data?.data ?? localResult);
       } else {
         setResult(localResult);
       }
@@ -146,7 +147,7 @@ export default function ExcelImportTools({
           <div className="flex justify-end">
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={close} disabled={importing}>Close Preview</button>
-              {confirmImport && result.valid && result.rows?.length > 0 && (
+              {confirmImport && result?.valid && result.rows?.length > 0 && (
                 <button type="button" className="btn-primary" onClick={confirm} disabled={importing}>
                   {importing ? 'Importing...' : 'Confirm Import'}
                 </button>

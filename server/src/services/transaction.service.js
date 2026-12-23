@@ -117,7 +117,7 @@ const auditChanges = (before, after, fields) =>
 const DETAIL_POPULATE = [
 	{ path: "department", select: "name" },
 	{ path: "branch", select: "label" },
-	{ path: "agent", select: "name type" },
+	{ path: "agent", select: "name type reference bqp" },
 	{ path: "createdBy", select: "name" },
 	{ path: "commissionWorkflowHistory.changedBy", select: "name" },
 	{ path: "auditHistory.changedBy", select: "name" },
@@ -196,7 +196,7 @@ const COMMISSION_LIST_PROJECTION = {
 };
 const LIST_POPULATE = [
 	{ path: "branch", select: "label" },
-	{ path: "agent", select: "name type" },
+	{ path: "agent", select: "name type reference bqp" },
 	{ path: "createdBy", select: "name" },
 ];
 
@@ -225,8 +225,13 @@ const assertCanRead = (actor, transaction) => {
 		throw ApiError.forbidden("You do not have permission to view this policy");
 };
 
-// Premium employees never see commission; everyone else sees it on the transactions they can read.
-export const canViewCommission = (actor) => actor.role !== ROLES.EMP_PREMIUM;
+// HOD commission visibility is explicitly granted; admins and commission
+// employees retain their existing access while premium employees remain excluded.
+export const canViewCommission = (actor) =>
+	actor?.role === ROLES.SUPERADMIN ||
+	actor?.role === ROLES.ADMIN ||
+	actor?.role === ROLES.EMP_COMMISSION ||
+	(actor?.role === ROLES.HOD && actor.commissionAccess === true);
 
 // Commission work is deliberately narrower than policy editing. Commission
 // employees can process any policy in an assigned department, but cannot alter
@@ -370,7 +375,7 @@ const toTransactionDto = (transaction, names) => {
 	for (const field of Object.keys(MASTER_FIELDS))
 		dto[field] = masterItem(transaction, field, names, transaction.department._id);
 
-	dto.agent = agent ? { _id: agent._id, name: agent.name, type: agent.type ?? "agent" } : null;
+	dto.agent = agent ? { _id: agent._id, name: agent.name, type: agent.type ?? "agent", reference: agent.reference ?? null, bqp: agent.bqp ?? null } : null;
 	// A historical policy must remain viewable even if a branch was removed by
 	// an older deployment before branch archival was introduced.
 	dto.branch = branch
@@ -396,7 +401,7 @@ const toListItem = ({ branch, createdBy, commission, commissionWorkflow, ...tran
 		policyType: masterItem(transaction, "policyType", names, transaction.department),
 		groupName: masterItem(transaction, "groupName", names, transaction.department),
 		bqp: masterItem(transaction, "bqp", names, transaction.department),
-		agent: transaction.agent ? { _id: transaction.agent._id, name: transaction.agent.name, type: transaction.agent.type ?? "agent" } : null,
+		agent: transaction.agent ? { _id: transaction.agent._id, name: transaction.agent.name, type: transaction.agent.type ?? "agent", reference: transaction.agent.reference ?? null, bqp: transaction.agent.bqp ?? null } : null,
 	};
 	if (includeCommission) {
 		item.commission = commission;

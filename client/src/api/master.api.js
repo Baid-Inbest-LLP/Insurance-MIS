@@ -7,6 +7,7 @@ export const masterApi = {
 	createDepartment: (data) => api.post("/masters/departments", data),
 	updateDepartment: (id, data) => api.put(`/masters/departments/${id}`, data),
 	agents: (params) => api.get("/masters/agents", { params }),
+	bqps: () => api.get("/masters/bqps"),
 	createAgent: (data) => api.post("/masters/agents", data),
 	updateAgent: (id, data) => api.put(`/masters/agents/${id}`, data),
 	deleteAgent: (id) => api.delete(`/masters/agents/${id}`),

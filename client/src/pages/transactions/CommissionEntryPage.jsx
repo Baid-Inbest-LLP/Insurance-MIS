@@ -532,6 +532,20 @@ export default function CommissionEntryPage() {
         render: (row) => row.agent ? `${row.agent.name} (${row.agent.type ?? "agent"})` : "-",
       },
       {
+        key: "agentReference",
+        header: "Agent Reference",
+        width: "13rem",
+        className: "commission-reference-cell",
+        render: (row) => row.agent?.reference ?? "-",
+      },
+      {
+        key: "agentBqp",
+        header: "Agent BQP",
+        width: "13rem",
+        className: "commission-reference-cell",
+        render: (row) => row.agent?.bqp ?? "-",
+      },
+      {
         key: "reference",
         header: "Reference",
         width: "13rem",

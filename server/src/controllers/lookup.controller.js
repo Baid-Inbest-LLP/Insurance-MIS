@@ -11,3 +11,8 @@ export const getLookups = asyncHandler(async (req, res) => {
 
   ApiResponse.success(res, lookups);
 });
+
+export const getBqpOptions = asyncHandler(async (_req, res) => {
+  const bqps = await lookupService.getBqpOptions();
+  ApiResponse.success(res, bqps);
+});

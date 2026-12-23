@@ -49,6 +49,8 @@ export const exportTransactions = asyncHandler(async (req, res) => {
       { header: "Office Code", key: "officeCode", width: 16 },
       { header: "Source", key: "source", width: 16 },
       { header: "Agent", key: "agent", width: 24 },
+      { header: "Agent Reference", key: "agentReference", width: 24 },
+      { header: "Agent BQP", key: "agentBqp", width: 24 },
       { header: "Reference", key: "reference", width: 24 },
       { header: "File Name", key: "fileName", width: 28 },
       { header: "Folder Name", key: "folderName", width: 28 },
@@ -68,6 +70,8 @@ export const exportTransactions = asyncHandler(async (req, res) => {
       lob: row.lob?.name ?? "",
       branch: row.branch?.code ?? "",
       agent: row.agent?.name ?? "",
+      agentReference: row.agent?.reference ?? "",
+      agentBqp: row.agent?.bqp ?? "",
       commission: row.commission?.totalCommission ?? row.commission?.amount ?? "",
     })),
   });
@@ -179,6 +183,8 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
       { header: "Added By", key: "addedBy", width: 22 },
       { header: "Insurer", key: "insurer", width: 30 },
       { header: "Agent", key: "agent", width: 24 },
+      { header: "Agent Reference", key: "agentReference", width: 24 },
+      { header: "Agent BQP", key: "agentBqp", width: 24 },
       { header: "Reference", key: "reference", width: 24 },
       { header: "File Name", key: "fileName", width: 28 },
       { header: "Folder Name", key: "folderName", width: 28 },
@@ -192,6 +198,8 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
       ...row,
       insurer: row.insurer?.name ?? "-",
       agent: row.agent?.name ?? "-",
+      agentReference: row.agent?.reference ?? "-",
+      agentBqp: row.agent?.bqp ?? "-",
       approval: String(row.commissionWorkflow?.approvalStatus ?? "pending_approval").replaceAll("_", " "),
       commissionStatus: row.commissionWorkflow?.entryStatus === "entered"
         ? String(row.commissionWorkflow.paymentStatus ?? "pending_payment").replaceAll("_", " ")

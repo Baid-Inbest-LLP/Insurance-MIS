@@ -16,6 +16,7 @@ const toAuthUser = (user) => ({
   name: user.name,
   userName: user.userName,
   role: user.role,
+  commissionAccess: user.role === 'hod' ? user.commissionAccess === true : true,
   ...(user.departments !== undefined ? { departments: user.departments } : {}),
 });
 
@@ -35,7 +36,7 @@ const rememberRefreshToken = (user, token) => {
 export const login = async (userName, password) => {
   const normalizedUserName = String(userName).trim().toLowerCase();
   const user = await User.findOne({ userName: normalizedUserName })
-    .select('name userName role isActive password refreshToken departments')
+    .select('name userName role isActive password refreshToken departments commissionAccess')
     .populate('departments', 'name code');
   if (!user || !(await user.comparePassword(password))) {
     throw ApiError.unauthorized('Invalid username or password');
@@ -78,8 +79,12 @@ export const registerUser = async (data, requestedBy) => {
   const exists = await User.findOne({ userName: data.userName });
   if (exists) throw ApiError.conflict('User name already registered');
 
-  if (!isSuperAdmin(requestedBy.role)) {
-    throw ApiError.forbidden('Only superadmin can create users');
+  if (!isSuperAdmin(requestedBy.role) && requestedBy.role !== 'admin') {
+    throw ApiError.forbidden('Only admin or superadmin can create users');
+  }
+
+  if (requestedBy.role === 'admin' && data.role !== 'hod') {
+    throw ApiError.forbidden('Admins can only create HOD users');
   }
 
   if (isStaffRole(data.role)) await assertActiveDepartments(data.departments);
@@ -87,6 +92,7 @@ export const registerUser = async (data, requestedBy) => {
 
   await User.create({
     ...data,
+    commissionAccess: isHod(data.role) ? data.commissionAccess === true : false,
     departments: isStaffRole(data.role) ? data.departments : [],
   });
 };
@@ -126,7 +132,7 @@ export const resetUserPassword = async (targetUserId, requestedBy) => {
 
 export const getProfile = async (userId) => {
   const user = await User.findById(userId)
-    .select('name userName role departments')
+    .select('name userName role departments commissionAccess')
     .populate('departments', 'name code');
   if (!user) throw ApiError.notFound('User not found');
   return toAuthUser(user);

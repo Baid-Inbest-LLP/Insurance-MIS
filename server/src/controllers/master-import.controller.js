@@ -6,6 +6,7 @@ const options = (req) => ({
   resource: req.validated.params.resource,
   departmentId: req.body?.departmentId || req.query.departmentId,
   slug: req.body?.slug || req.query.slug,
+  type: req.body?.type || req.query.type,
 });
 
 export const preview = asyncHandler(async (req, res) => {
