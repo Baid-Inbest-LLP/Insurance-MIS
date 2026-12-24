@@ -723,50 +723,55 @@ export default function HomePage() {
             return rows.length ? (
               <>
               {showCommission && canSeeCommission && !isCommissionEmployee && <MetricToggle value={chartMetrics.companies} onChange={(value) => setChartMetric("companies", value)} />}
-              <ResponsiveContainer width="100%" height={chartHeight}>
-                <BarChart
-                  data={rows}
-                  layout="vertical"
-                  margin={{ left: 4, right: 12 }}
-                >
-                  <XAxis type="number" tickFormatter={formatCompactCurrency} />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={150}
-                    tick={{ fontSize: 11 }}
-                  />
-                  <Tooltip content={<PremiumTooltip />} cursor={false} />
-                  {showCommission && (
-                    <Legend
-                      verticalAlign="top"
-                      align="right"
-                      iconType="square"
-                      wrapperStyle={{ fontSize: 12 }}
+              <div className="dashboard-insurer-chart-plot">
+                <ResponsiveContainer width="100%" height={chartHeight}>
+                  <BarChart
+                    data={rows}
+                    layout="vertical"
+                    margin={{ top: 4, right: 6, bottom: 4, left: 0 }}
+                  >
+                    <XAxis type="number" tickFormatter={formatCompactCurrency} />
+                    <YAxis
+                      type="category"
+                      dataKey="name"
+                      width={88}
+                      tickMargin={3}
+                      tick={{ fontSize: 11 }}
                     />
-                  )}
-                  <Bar
-                    dataKey={metric}
-                    name={metric === "commission" ? "Commission" : "Premium"}
-                    fill={isCommissionEmployee ? "#c38a29" : "#6c5aa8"}
-                    radius={[0, 4, 4, 0]}
-                    activeBar={false}
-                    cursor="pointer"
-                    onClick={openCompany}
-                  />
-                  {showCommission && !isCommissionEmployee && chartMetrics.companies === "both" && (
+                    <Tooltip content={<PremiumTooltip />} cursor={false} />
+                    {showCommission && (
+                      <Legend
+                        verticalAlign="top"
+                        align="right"
+                        iconType="square"
+                        wrapperStyle={{ fontSize: 12 }}
+                      />
+                    )}
                     <Bar
-                      dataKey="commission"
-                      name="Commission"
-                      fill="#c38a29"
+                      dataKey={metric}
+                      name={metric === "commission" ? "Commission" : "Premium"}
+                      fill={isCommissionEmployee ? "#c38a29" : "#6c5aa8"}
+                      barSize={28}
                       radius={[0, 4, 4, 0]}
                       activeBar={false}
                       cursor="pointer"
                       onClick={openCompany}
                     />
-                  )}
-                </BarChart>
-              </ResponsiveContainer>
+                    {showCommission && !isCommissionEmployee && chartMetrics.companies === "both" && (
+                      <Bar
+                        dataKey="commission"
+                        name="Commission"
+                        fill="#c38a29"
+                        barSize={28}
+                        radius={[0, 4, 4, 0]}
+                        activeBar={false}
+                        cursor="pointer"
+                        onClick={openCompany}
+                      />
+                    )}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
               </>
             ) : (
               <EmptyChart />

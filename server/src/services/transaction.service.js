@@ -465,7 +465,7 @@ export const listTransactions = async ({ actor, filters, exportAll = false }) =>
 
 	const transactionsQuery = Transaction.find(query)
 		.select(exportAll ? undefined : (includeCommission ? COMMISSION_LIST_FIELDS : LIST_FIELDS))
-		.sort({ policyDate: -1, _id: -1 });
+		.sort({ createdAt: -1, _id: -1 });
 	if (!exportAll) transactionsQuery.skip((page - 1) * limit).limit(limit);
 
 	const [total, transactions] = await Promise.all([
@@ -679,54 +679,6 @@ const commissionTabQuery = (tab) => {
 	};
 };
 
-const commissionQueuePriorityExpression = (tab) => {
-	if (tab === "pending-entry") {
-		return {
-			$switch: {
-				branches: [
-					{
-						case: {
-							$and: [
-								{ $eq: ["$commissionWorkflow.approvalStatus", "approved"] },
-								{ $eq: ["$commissionWorkflow.entryStatus", "not_entered"] },
-							],
-						},
-						then: 0,
-					},
-					// Missing workflow documents are the legacy equivalent of insurer
-					// approval pending when they do not yet contain commission.
-					{
-						case: { $eq: [{ $ifNull: ["$commissionWorkflow.approvalStatus", "pending_approval"] }, "pending_approval"] },
-						then: 1,
-					},
-				],
-				default: 2,
-			},
-		};
-	}
-
-	return {
-		$switch: {
-			branches: [
-				{
-					case: {
-						$in: [
-							{ $ifNull: ["$commissionWorkflow.paymentStatus", "$commission.status"] },
-							["pending_payment", "pending"],
-						],
-					},
-					then: 0,
-				},
-				{
-					case: { $eq: [{ $ifNull: ["$commissionWorkflow.paymentStatus", "$commission.status"] }, "received"] },
-					then: 1,
-				},
-			],
-			default: 2,
-		},
-	};
-};
-
 // A department-scoped queue for commission staff. It intentionally does not
 // apply the normal employee `createdBy` restriction: premium and commission
 // entry are separate responsibilities.
@@ -734,9 +686,8 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
 	const { page, limit, search, from, to, kind, department, approvalStatus, commissionStatus } = filters;
 	// `find`/`countDocuments` cast validated string ids using the model schema,
-	// whereas aggregation `$match` does not. The commission queue uses an
-	// aggregation to sort its workflow priority, so convert every id filter
-	// before sharing this query with both code paths.
+	// whereas aggregation `$match` does not. Convert every id filter before
+	// sharing this query with both code paths.
 	const objectId = (value) => new mongoose.Types.ObjectId(value);
 	const baseQuery = { deletedAt: null };
 	const appendAnd = (condition) => {
@@ -803,12 +754,11 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 		Transaction.countDocuments(query),
 		Transaction.countDocuments(queueQuery("pending-entry")),
 		Transaction.countDocuments(queueQuery("completed-entry")),
-		// Calculate queue priority before skip/limit. Sorting only the fetched
-		// page lets an old approved policy be hidden behind newer pending rows.
+		// Sort by record creation time so the newest added commission records are
+		// shown first within the selected queue tab.
 		Transaction.aggregate([
 			{ $match: query },
-			{ $addFields: { __commissionQueuePriority: commissionQueuePriorityExpression(filters.tab) } },
-			{ $sort: { __commissionQueuePriority: 1, policyDate: -1, _id: -1 } },
+			{ $sort: { createdAt: -1, _id: -1 } },
 			...(exportAll ? [] : [
 				{ $skip: (page - 1) * limit },
 				{ $limit: limit },

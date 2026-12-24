@@ -389,6 +389,13 @@
     margin-bottom: 0.5rem;
   }
 
+  /* Let the insurer plot use the card's left edge while keeping the heading
+   * and controls aligned with the other dashboard cards. */
+  .dashboard-insurer-chart-plot {
+    width: calc(100% + 1rem);
+    margin-left: -1rem;
+  }
+
   .date-filter-control {
     display: flex;
     align-items: center;

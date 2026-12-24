@@ -142,6 +142,7 @@ transactionSchema.index({ insurer: 1, policyDate: -1 });
 transactionSchema.index({ lob: 1, policyDate: -1 });
 transactionSchema.index({ agent: 1, policyDate: -1 });
 transactionSchema.index({ branch: 1, policyDate: -1 });
+transactionSchema.index({ createdAt: -1, _id: -1 });
 
 // Commission is optional on a transaction. Amounts and percentages are entered by hand, so both are stored.
 
