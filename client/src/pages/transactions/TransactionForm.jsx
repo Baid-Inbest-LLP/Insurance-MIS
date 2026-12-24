@@ -73,6 +73,7 @@ function MasterSelect({
   items = [],
   current,
   disabled = false,
+  required = true,
 }) {
   const options =
     current && !items.some((item) => item._id === current._id)
@@ -80,11 +81,11 @@ function MasterSelect({
       : items;
 
   return (
-    <FormField label={label} required error={error}>
+    <FormField label={label} required={required} error={error}>
       <select
         className="input-field"
         disabled={disabled}
-        {...register(name, { required: `${label} is required` })}
+        {...register(name, { required: required && `${label} is required` })}
       >
         <option value="">
           {disabled
@@ -606,6 +607,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               error={errors.groupName}
               current={transaction?.groupName}
               disabled={noDepartment}
+              required={false}
               register={register}
             />
             <TextField
@@ -645,6 +647,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               error={errors.bqp}
               current={transaction?.bqp}
               disabled={noDepartment}
+              required={false}
               register={register}
             />
             <TextField
