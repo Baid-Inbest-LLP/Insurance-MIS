@@ -70,6 +70,13 @@ const periodParams = (year) => financialYearRange(Number(year));
 const nonEmptyParams = (params) =>
   Object.fromEntries(Object.entries(params).filter(([, value]) => value));
 const dashboardPeriodParam = (key) => `fy-${key}`;
+const dashboardKindParam = "dashboard-kind";
+
+const useDashboardKind = () => {
+  const [searchParams] = useSearchParams();
+  const value = searchParams.get(dashboardKindParam);
+  return value === "gi" || value === "li" ? value : "";
+};
 
 // Each dashboard card owns a financial-year URL parameter. This retains the
 // intentionally independent cards across reloads, shared links, and browser
@@ -400,9 +407,13 @@ function DashboardPanel({
   onDrillDown,
 }) {
   const [period, setPeriod] = useDashboardPeriod(periodKey);
+  const dashboardKind = useDashboardKind();
   const { data: panelUser } = useMe();
   const isLifePanel = isLifeDepartmentScope(panelUser?.departments);
-  const params = useMemo(() => nonEmptyParams({ ...periodParams(period), ...(isLifePanel && { kind: "li" }) }), [period, isLifePanel]);
+  const params = useMemo(() => nonEmptyParams({
+    ...periodParams(period),
+    ...((dashboardKind || isLifePanel) && { kind: dashboardKind || "li" }),
+  }), [period, dashboardKind, isLifePanel]);
   const sectionQuery = useDashboard(
     { ...params, section },
   );
@@ -450,9 +461,13 @@ function Overview({
   commissionEmployee = false,
 }) {
   const [period, setPeriod] = useDashboardPeriod("overview");
+  const dashboardKind = useDashboardKind();
   const params = useMemo(
-    () => nonEmptyParams({ ...periodParams(period), ...(isLifeUser && { kind: "li" }) }),
-    [period, isLifeUser],
+    () => nonEmptyParams({
+      ...periodParams(period),
+      ...((dashboardKind || isLifeUser) && { kind: dashboardKind || "li" }),
+    }),
+    [period, dashboardKind, isLifeUser],
   );
   const overviewQuery = useDashboard(
     { ...params, section: "overview" },
@@ -563,9 +578,11 @@ function Overview({
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: user } = useMe();
   const isCommissionEmployee = user?.role === ROLES.EMP_COMMISSION;
-  const isLifeUser = isLifeDepartmentScope(user?.departments);
+  const dashboardKind = useDashboardKind();
+  const isLifeUser = isLifeDepartmentScope(user?.departments) || dashboardKind === "li";
   const isManagementUser = [ROLES.SUPERADMIN, ROLES.ADMIN, ROLES.HOD].includes(
     user?.role,
   );
@@ -576,13 +593,26 @@ export default function HomePage() {
     setChartMetrics((current) => ({ ...current, [chart]: metric }));
   const yearsQuery = useDashboard({
     section: "years",
-    ...(isLifeUser && { kind: "li" }),
+    ...((dashboardKind || isLifeUser) && { kind: dashboardKind || "li" }),
   });
   const years = yearsQuery.data?.years ?? [];
   const drillDown = (params, extra = {}) =>
     navigate(
-      `/transactions?${new URLSearchParams({ ...params, ...extra }).toString()}`,
+      `/transactions?${new URLSearchParams({
+        ...params,
+        ...(dashboardKind && { kind: dashboardKind }),
+        ...extra,
+      }).toString()}`,
     );
+  const multiDepartmentOptions = (user?.departments ?? []).filter((department) =>
+    ["gi", "li"].includes(String(department.code ?? "").toLowerCase()),
+  );
+  const setDashboardKind = (value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(dashboardKindParam, value);
+    else next.delete(dashboardKindParam);
+    setSearchParams(next, { replace: true });
+  };
   const commissionDashboards = canSeeCommission ? (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
       <DashboardPanel heading="Received vs Pending Commission" section="commission-status" periodKey="commission-status" years={years} onDrillDown={drillDown}>
@@ -596,6 +626,26 @@ export default function HomePage() {
 
   return (
     <div className={`space-y-4 ${isCommissionEmployee ? "dashboard-commission-view" : ""}`}>
+      {multiDepartmentOptions.length > 1 && (
+        <div className="flex justify-end">
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-600">
+            Dashboard type
+            <select
+              className="input-field w-48"
+              value={dashboardKind}
+              onChange={(event) => setDashboardKind(event.target.value)}
+              aria-label="Dashboard insurance type"
+            >
+              <option value="">All assigned departments</option>
+              {multiDepartmentOptions.map((department) => (
+                <option key={department._id} value={String(department.code).toLowerCase()}>
+                  {department.name || department.code}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <Overview isLifeUser={isLifeUser} commissionFirst={isCommissionEmployee} commissionEmployee={isCommissionEmployee} onDrillDown={drillDown} years={years} />
       {commissionDashboards}
       <div className="dashboard-grid-trend-company">

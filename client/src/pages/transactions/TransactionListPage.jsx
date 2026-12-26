@@ -158,7 +158,8 @@ export default function TransactionListPage() {
   // Department type is useful to administrators working across GI and LI. HODs
   // and employees are already scoped to their own assigned department(s), so it
   // is redundant noise in their policy table.
-  const showTypeColumn = [ROLES.ADMIN, ROLES.SUPERADMIN].includes(user?.role);
+  const showTypeColumn = [ROLES.ADMIN, ROLES.SUPERADMIN].includes(user?.role) ||
+    (user?.departments?.length ?? 0) > 1;
 
   const closeForm = useCallback(() => setEditing(null), []);
 

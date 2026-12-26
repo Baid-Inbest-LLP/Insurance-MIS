@@ -52,11 +52,12 @@ export default function useReportScope({ allTypes = false, onChange } = {}) {
   } = useTransactionOptions(onlyDepartment, Boolean(user));
 
   const departments = base?.departments ?? [];
-  // "All types" can combine data from multiple departments. It is useful for
-  // HOD/Admin reporting, but employees must always work within one assigned
-  // department so the filter cannot broaden their scope.
+  // Staff users are restricted by the backend to their assigned departments.
+  // When an employee has both GI and LI, keep the type selector available so
+  // the UI does not silently lock them to the first department in the array.
   const employeeRole = [ROLES.EMP_PREMIUM, ROLES.EMP_COMMISSION].includes(user?.role);
-  const allowAllTypes = allTypes && !employeeRole;
+  const multipleDepartments = departments.length > 1;
+  const allowAllTypes = allTypes && (!employeeRole || multipleDepartments);
   const hasInvalidDepartment =
     Boolean(department) &&
     Boolean(base) &&
@@ -95,7 +96,7 @@ export default function useReportScope({ allTypes = false, onChange } = {}) {
   return {
     user,
     allTypes: allowAllTypes,
-    hideTypeFilter: employeeRole,
+    hideTypeFilter: employeeRole && !multipleDepartments,
     ready: Boolean(base) && departmentOptionsReady && !hasInvalidDepartment,
     loading: isBaseLoading,
     isError: isLookupError || (Boolean(selected) && isDepartmentLookupError),

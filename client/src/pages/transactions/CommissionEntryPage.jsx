@@ -31,6 +31,7 @@ import ReportFilters from "../reports/ReportFilters";
 import useReportScope from "../reports/useReportScope";
 import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
+import KindBadge from "./KindBadge";
 import { downloadBlobResponse } from "../../utils/download";
 
 const TABS = [
@@ -392,6 +393,7 @@ export default function CommissionEntryPage() {
     [setSearchParams],
   );
   const scope = useReportScope({ allTypes: true });
+  const showTypeColumn = (user?.departments?.length ?? 0) > 1;
   const scopeSignature = JSON.stringify(scope.params);
   const previousScopeSignature = useRef(scopeSignature);
   const hasActiveFilters = Boolean(
@@ -504,6 +506,12 @@ export default function CommissionEntryPage() {
         width: "10rem",
         className: "commission-policy-number-cell",
       },
+      ...(showTypeColumn ? [{
+        key: "kind",
+        header: "Type",
+        width: "7rem",
+        render: (row) => <KindBadge kind={row.kind} />,
+      }] : []),
       {
         key: "clientName",
         header: "Client",
