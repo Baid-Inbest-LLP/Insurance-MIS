@@ -36,7 +36,7 @@ const CREATION_AUDIT_FIELDS = {
 	shared: [
 		"department", "branch", "insurerAddress", "officeCode", "policyDate", "entryDate",
 		"policyNo", "clientName", "insurer", "businessType", "lob", "policyType", "groupName", "bqp",
-		"productType", "agent", "source", "netPremium", "gst", "premium", "reference", "fileName", "folderName",
+		"productType", "agent", "source", "netPremium", "addOn", "gst", "premium", "reference", "fileName", "folderName",
 	],
 	[TRANSACTION_KINDS.GI]: [
 		"clientGst", "vehicleNo", "maker", "model", "mfgDate", "ncb", "policyPeriodFrom",
@@ -53,12 +53,12 @@ const CREATION_AUDIT_FIELDS = {
 const FINANCIAL_POLICY_FIELDS = {
 	[TRANSACTION_KINDS.GI]: [
 		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob", "policyType",
-		"productType", "agent", "source", "netPremium", "gst", "premium",
+		"productType", "agent", "source", "netPremium", "addOn", "gst", "premium",
 		"policyPeriodFrom", "policyPeriodTo", "odPremium", "thirdPartyCover", "agentStampDuty",
 	],
 	[TRANSACTION_KINDS.LI]: [
 		"branch", "policyDate", "policyNo", "clientName", "insurer", "businessType", "lob", "policyType",
-		"productType", "agent", "source", "netPremium", "gst", "premium",
+		"productType", "agent", "source", "netPremium", "addOn", "gst", "premium",
 		"commencementDate", "paymentTermYears", "policyTermYears", "frequency", "actualPaymentDate",
 		"premiumPerMonth", "sumAssured",
 	],
@@ -81,7 +81,7 @@ const AUDIT_FIELD_LABELS = {
 	insurerAddress: "Insurer address", officeCode: "Office code", branch: "Branch",
 	insurer: "Insurer", businessType: "Business type", lob: "LOB", policyType: "Type of policy", productType: "Product type",
 	groupName: "Group name", bqp: "BQP", agent: "Agent", source: "Source", reference: "Reference", fileName: "File name", folderName: "Folder name",
-	netPremium: "Net premium", gst: "GST", premium: "Premium", odPremium: "OD premium",
+	netPremium: "Net premium", addOn: "Add On", gst: "GST (%)", premium: "Gross premium", odPremium: "OD premium",
 	thirdPartyCover: "Third-party cover", agentStampDuty: "Agent stamp duty",
 	policyPeriodFrom: "Policy period from", policyPeriodTo: "Policy period to",
 	clientGst: "Client GST", vehicleNo: "Vehicle number", maker: "Maker", model: "Model",
@@ -167,7 +167,7 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source reference fileName folderName agent netPremium gst premium createdBy";
+	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source reference fileName folderName agent netPremium addOn gst premium createdBy";
 const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
 const COMMISSION_LIST_PROJECTION = {
 	kind: 1,
@@ -185,6 +185,7 @@ const COMMISSION_LIST_PROJECTION = {
 	source: 1,
 	premium: 1,
 	netPremium: 1,
+	addOn: 1,
 	gst: 1,
 	createdBy: 1,
 	agent: 1,
@@ -371,6 +372,7 @@ const masterItem = (transaction, field, names, departmentId) => {
 // The stored record without internal fields; master item ids become { _id, name }.
 const toTransactionDto = (transaction, names) => {
 	const { __v, deletedAt, updatedBy, branch, agent, ...dto } = transaction;
+	dto.addOn = dto.addOn ?? 0;
 
 	for (const field of Object.keys(MASTER_FIELDS))
 		dto[field] = masterItem(transaction, field, names, transaction.department._id);
@@ -390,6 +392,7 @@ const toTransactionDto = (transaction, names) => {
 const toListItem = ({ branch, createdBy, commission, commissionWorkflow, ...transaction }, names, { includeCommission = true } = {}) => {
 	const item = {
 		...transaction,
+		addOn: transaction.addOn ?? 0,
 		createdBy: createdBy?._id ?? createdBy,
 		addedBy: createdBy?.name ?? "-",
 		branch: branch

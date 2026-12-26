@@ -34,7 +34,7 @@ const premiumColumns = (groupHeader, groupKey, includeCommission) => [
   { header: groupHeader, key: groupKey, width: 28 },
   { header: "Policies", key: "policies", width: 12, type: "number" },
   { header: "Net Premium", key: "netPremium", width: 18, type: "currency" },
-  { header: "GST", key: "gst", width: 16, type: "currency" },
+  { header: "GST (%)", key: "gst", width: 16, type: "currency" },
   { header: "Premium", key: "premium", width: 18, type: "currency" },
   ...(includeCommission
     ? [{ header: "Commission", key: "commission", width: 18, type: "currency" }]

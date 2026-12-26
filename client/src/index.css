@@ -353,6 +353,15 @@
     @apply w-full overflow-x-auto;
   }
 
+  .table-wrapper.data-table-drag-scroll {
+    cursor: grab;
+  }
+
+  .table-wrapper.data-table-drag-scroll.is-dragging {
+    cursor: grabbing;
+    user-select: none;
+  }
+
   .table-wrapper table {
     table-layout: fixed;
     @apply w-full text-sm;

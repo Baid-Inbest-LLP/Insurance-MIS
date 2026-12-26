@@ -38,6 +38,7 @@ export const emptyTransactionValues = () => ({
   fileName: '',
   folderName: '',
   netPremium: '',
+  addOn: '',
   gst: '',
   premium: '',
   // GI
@@ -96,6 +97,7 @@ export const valuesFromTransaction = (transaction) => {
     commissionAmount: transaction.commission?.amount,
     commissionPercent: transaction.commission?.percent,
     commissionStatus: transaction.commission?.status,
+    addOn: transaction.addOn ?? 0,
   };
 
   for (const key of Object.keys(values)) {
@@ -178,6 +180,7 @@ export const buildTransactionPayload = (values, { withCommission = false } = {})
     fileName: values.fileName,
     folderName: values.folderName,
     netPremium: amount(values.netPremium),
+    addOn: amount(values.addOn) ?? 0,
     gst: amount(values.gst),
     premium: amount(values.premium),
   };

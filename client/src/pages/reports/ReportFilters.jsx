@@ -125,9 +125,9 @@ export default function ReportFilters({ scope, groupKey, children }) {
       <div className="date-filter-control" aria-label="Date range filter">
         <span className="date-filter-icon" aria-hidden="true">▣</span>
         <span className="date-filter-label">Date range</span>
-        <DateInput {...dateInputProps} className="w-full sm:w-36" placeholder="From date" value={from || null} maxDate={to || undefined} onChange={scope.changeFrom} aria-label="From date" />
+        <DateInput {...dateInputProps} clearable={false} className="w-full sm:w-36" placeholder="From date" value={from || null} maxDate={to || undefined} onChange={scope.changeFrom} aria-label="From date" />
         <span className="date-filter-separator">to</span>
-        <DateInput {...dateInputProps} className="w-full sm:w-36" placeholder="To date" value={to || null} minDate={from || undefined} onChange={scope.changeTo} aria-label="To date" />
+        <DateInput {...dateInputProps} clearable={false} className="w-full sm:w-36" placeholder="To date" value={to || null} minDate={from || undefined} onChange={scope.changeTo} aria-label="To date" />
       </div>
     </div>
   );

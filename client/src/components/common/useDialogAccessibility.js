@@ -22,6 +22,16 @@ export default function useDialogAccessibility(
   { onClose, closeDisabled = false, initialFocusRef } = {},
 ) {
   const previouslyFocusedRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
+
+  // Keep callbacks current without restarting the focus-management lifecycle
+  // on every form render. Restarting it would focus the first control again
+  // and steal the cursor from the field currently being edited.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeDisabledRef.current = closeDisabled;
+  }, [onClose, closeDisabled]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -44,9 +54,9 @@ export default function useDialogAccessibility(
     const handleKeyDown = (event) => {
       if (!dialog || !isTopmostDialog(dialog)) return;
 
-      if (event.key === 'Escape' && !closeDisabled) {
+      if (event.key === 'Escape' && !closeDisabledRef.current) {
         event.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
 
@@ -79,5 +89,5 @@ export default function useDialogAccessibility(
       const previous = previouslyFocusedRef.current;
       if (previous?.isConnected) previous.focus();
     };
-  }, [open, dialogRef, onClose, closeDisabled, initialFocusRef]);
+  }, [open, dialogRef, initialFocusRef]);
 }

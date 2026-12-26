@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import Skeleton from './Skeleton';
 
 const alignClass = (align) =>
@@ -45,6 +45,9 @@ export default function DataTable({
   serialNumber = false,
   serialNumberLabel = 'S.No.',
 }) {
+  const tableWrapperRef = useRef(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
   const getId = selection?.getId ?? rowKey;
   const pageIds = selection ? data.map((row, i) => getId(row, i)) : [];
   const allSelected =
@@ -78,6 +81,50 @@ export default function DataTable({
       ? 'data-table-sticky-right'
       : '';
 
+  const handlePointerDown = (event) => {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    if (event.target.closest('button, input, select, textarea, a, [role="button"]')) return;
+
+    const wrapper = event.currentTarget;
+    if (wrapper.scrollWidth <= wrapper.clientWidth) return;
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: wrapper.scrollLeft,
+      moved: false,
+    };
+    wrapper.setPointerCapture?.(event.pointerId);
+  };
+
+  const handlePointerMove = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const distance = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(distance) < 4) return;
+    drag.moved = true;
+    event.preventDefault();
+    event.currentTarget.scrollLeft = drag.startScrollLeft - distance;
+    event.currentTarget.classList.add('is-dragging');
+  };
+
+  const endDrag = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.moved) suppressClickRef.current = true;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    event.currentTarget.classList.remove('is-dragging');
+    dragRef.current = null;
+  };
+
+  const handleClick = (event) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return (
     <div className={`card overflow-hidden ${className}`.trim()}>
       {header && <div className="p-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">{header}</div>}
@@ -107,7 +154,15 @@ export default function DataTable({
           )}
         </div>
       ) : (
-        <div className="table-wrapper">
+        <div
+          ref={tableWrapperRef}
+          className="table-wrapper data-table-drag-scroll"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onClick={handleClick}
+        >
           <table
             className={`!text-base ${noWrap ? 'whitespace-nowrap' : ''}`.trim()}
             style={autoLayout ? { tableLayout: 'auto' } : undefined}

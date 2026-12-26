@@ -245,11 +245,11 @@ export default function TransactionForm({ transaction, draft, onClose }) {
       ? setAskClose(true)
       : onClose();
 
-  // GI: net premium = OD + third-party + stamp duty. Both kinds: premium = net premium + GST.
+  // GI: net premium = OD + third-party + stamp duty. Both kinds: gross premium = net premium + Add On + GST.
   const netPremium = isGi
     ? sum(values.odPremium, values.thirdPartyCover, values.agentStampDuty)
     : values.netPremium;
-  const premium = sum(netPremium, values.gst);
+  const premium = sum(netPremium, values.addOn, values.gst);
   useEffect(() => {
     if (isGi) setValue("netPremium", netPremium);
     setValue("premium", premium);
@@ -861,9 +861,15 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               readOnly={isGi}
               {...sharedProps}
             />
-            <AmountField label="GST" name="gst" {...sharedProps} />
             <AmountField
-              label="Premium"
+              label="Add On"
+              name="addOn"
+              required={false}
+              {...sharedProps}
+            />
+            <AmountField label="GST (%)" name="gst" {...sharedProps} />
+            <AmountField
+              label="Gross Premium"
               name="premium"
               readOnly
               {...sharedProps}

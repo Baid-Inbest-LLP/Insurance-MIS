@@ -112,6 +112,7 @@ const transactionSchema = new mongoose.Schema(
     source: { type: String, enum: SOURCES, required: true },
 
     netPremium: amount(),
+    addOn: amount({ required: false, default: 0 }),
     gst: amount(),
     premium: amount(),
     reference: { type: String, trim: true, maxlength: 200 },

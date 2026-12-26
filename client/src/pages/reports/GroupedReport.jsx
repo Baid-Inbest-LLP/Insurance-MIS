@@ -13,7 +13,7 @@ import useReportScope from './useReportScope';
 const PREMIUM_MEASURES = [
   { key: 'policies', header: 'Policies', count: true },
   { key: 'netPremium', header: 'Net Premium' },
-  { key: 'gst', header: 'GST' },
+  { key: 'gst', header: 'GST (%)' },
   { key: 'premium', header: 'Premium' },
   { key: 'commission', header: 'Commission', commission: true },
 ];

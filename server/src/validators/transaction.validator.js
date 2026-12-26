@@ -51,6 +51,9 @@ const amount = (label) =>
     .min(0, `${label} cannot be negative`)
     .refine((value) => Number(value.toFixed(2)) === value, `${label} can have at most 2 decimal places`);
 
+const optionalAmountWithDefault = (label, defaultValue = 0) =>
+  z.preprocess(emptyToUndefined, amount(label).optional().default(defaultValue));
+
 const percentage = (label) =>
   z
     .number({ required_error: `${label} is required`, invalid_type_error: `${label} must be a number` })
@@ -114,6 +117,7 @@ const sharedFields = {
   agent: z.preprocess(emptyToUndefined, objectId('agent').optional()),
   source: sourceSchema,
   netPremium: amount('Net premium'),
+  addOn: optionalAmountWithDefault('Add On'),
   gst: amount('GST'),
   premium: amount('Premium'),
   reference: optionalText('Reference', 200),
@@ -187,8 +191,8 @@ const validateTransaction = (transaction, ctx) => {
       addIssue('commencementDate', 'Date of commencement cannot be before date of birth');
     }
 
-    if (transaction.premium.toFixed(2) !== (transaction.netPremium + transaction.gst).toFixed(2)) {
-      addIssue('premium', 'Premium must equal net premium + GST');
+    if (transaction.premium.toFixed(2) !== (transaction.netPremium + transaction.addOn + transaction.gst).toFixed(2)) {
+      addIssue('premium', 'Gross premium must equal net premium + Add On + GST');
     }
 
     if (transaction.source === AGENT_SOURCE && !transaction.agent) {

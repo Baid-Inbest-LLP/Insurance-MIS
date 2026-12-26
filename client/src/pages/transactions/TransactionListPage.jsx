@@ -262,14 +262,20 @@ export default function TransactionListPage() {
       render: (t) => formatCurrency(t.netPremium),
     },
     {
+      key: "addOn",
+      header: "Add On",
+      align: "right",
+      render: (t) => formatCurrency(t.addOn ?? 0),
+    },
+    {
       key: "gst",
-      header: "GST",
+      header: "GST (%)",
       align: "right",
       render: (t) => formatCurrency(t.gst),
     },
     {
       key: "premium",
-      header: "Premium",
+      header: "Gross Premium",
       align: "right",
       render: (t) => formatCurrency(t.premium),
     },

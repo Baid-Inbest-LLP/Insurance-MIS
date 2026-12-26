@@ -582,8 +582,15 @@ export default function CommissionEntryPage() {
         render: (row) => formatDate(row.policyDate),
       },
       {
+        key: "addOn",
+        header: "Add On",
+        width: "9rem",
+        align: "right",
+        render: (row) => formatCurrency(row.addOn ?? 0),
+      },
+      {
         key: "premium",
-        header: "Premium",
+        header: "Gross Premium",
         width: "9rem",
         align: "right",
         render: (row) => formatCurrency(row.premium),

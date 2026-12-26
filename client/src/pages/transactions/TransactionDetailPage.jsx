@@ -167,7 +167,7 @@ export default function TransactionDetailPage() {
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <Stat label="Premium">{money(t.premium)}</Stat>
+        <Stat label="Gross Premium">{money(t.premium)}</Stat>
         <Stat label="Policy Date">{date(t.policyDate)}</Stat>
         <Stat label="Insurer">{t.insurer?.name}</Stat>
         <Stat label={isGi ? "Line of Business" : "Type of Policy"}>{isGi ? t.lob?.name : t.policyType?.name}</Stat>
@@ -252,8 +252,9 @@ export default function TransactionDetailPage() {
           </>
         )}
         <Detail label="Net Premium">{money(t.netPremium)}</Detail>
-        <Detail label="GST">{money(t.gst)}</Detail>
-        <Detail label="Premium">{money(t.premium)}</Detail>
+        <Detail label="Add On">{money(t.addOn ?? 0)}</Detail>
+        <Detail label="GST (%)">{money(t.gst)}</Detail>
+        <Detail label="Gross Premium">{money(t.premium)}</Detail>
       </Section>
 
       {canViewCommission(user) && (
