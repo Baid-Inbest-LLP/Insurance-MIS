@@ -14,7 +14,7 @@ import {
 } from "../../constants/transactions";
 import { ROUTES } from "../../constants";
 import { isHod, isStaffRole } from "../../constants/roles";
-import { formatAgentType, formatCurrency, formatDate } from "../../utils/format";
+import { formatCurrency, formatDate } from "../../utils/format";
 import { getApiErrorMessage } from "../../lib/queryClient";
 import { transactionsApi } from "../../api/transaction.api";
 import ControlCenterToolbar from "../control-center/ControlCenterToolbar";
@@ -30,7 +30,6 @@ import ReportFilters from "../reports/ReportFilters";
 import useReportScope from "../reports/useReportScope";
 import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
-import KindBadge from "./KindBadge";
 import { downloadBlobResponse } from "../../utils/download";
 
 const TABS = [
@@ -444,7 +443,6 @@ export default function CommissionEntryPage() {
     [setSearchParams],
   );
   const scope = useReportScope({ allTypes: true });
-  const showTypeColumn = (user?.departments?.length ?? 0) > 1;
   const scopeSignature = JSON.stringify(scope.params);
   const previousScopeSignature = useRef(scopeSignature);
   const hasActiveFilters = Boolean(
@@ -561,17 +559,22 @@ export default function CommissionEntryPage() {
   const columns = useMemo(
     () => [
       {
-        key: "policyNo",
-        header: "Policy No.",
-        width: "10rem",
-        className: "commission-policy-number-cell",
+        key: "policyPeriodFrom",
+        header: "Policy Start Date",
+        width: "11rem",
+        render: (row) => formatDate(row.kind === "li" ? row.commencementDate : row.policyPeriodFrom),
       },
-      ...(showTypeColumn ? [{
-        key: "kind",
-        header: "Type",
-        width: "7rem",
-        render: (row) => <KindBadge kind={row.kind} />,
-      }] : []),
+      {
+        key: "policyPeriodTo",
+        header: "Policy End Date",
+        width: "11rem",
+        render: (row) => formatDate(row.kind === "li" ? null : row.policyPeriodTo),
+      },
+      {
+        key: "source",
+        header: "Source",
+        width: "10rem",
+      },
       {
         key: "clientName",
         header: "Client",
@@ -579,11 +582,10 @@ export default function CommissionEntryPage() {
         className: "commission-client-cell",
       },
       {
-        key: "addedBy",
-        header: "Added By",
+        key: "policyNo",
+        header: "Policy No.",
         width: "10rem",
-        className: "commission-added-by-cell",
-        render: (row) => row.addedBy ?? "-",
+        className: "commission-policy-number-cell",
       },
       {
         key: "insurer",
@@ -593,11 +595,34 @@ export default function CommissionEntryPage() {
         render: (row) => row.insurer?.name ?? "-",
       },
       {
-        key: "agent",
-        header: "Agent / Sales Person",
+        key: "lob",
+        header: "LOB",
+        width: "11rem",
+        render: (row) => row.lob?.name ?? "-",
+      },
+      {
+        key: "businessType",
+        header: "Type of Business",
         width: "13rem",
-        className: "commission-agent-cell",
-        render: (row) => row.agent ? `${row.agent.name} (${formatAgentType(row.agent.type)})` : "-",
+        render: (row) => row.businessType?.name ?? "-",
+      },
+      {
+        key: "policyType",
+        header: "Type of Insurance",
+        width: "13rem",
+        render: (row) => row.policyType?.name ?? "-",
+      },
+      {
+        key: "groupName",
+        header: "Group Name",
+        width: "13rem",
+        render: (row) => row.groupName?.name ?? "-",
+      },
+      {
+        key: "bqp",
+        header: "BQP",
+        width: "11rem",
+        render: (row) => row.bqp?.name ?? "-",
       },
       {
         key: "reference",
@@ -607,11 +632,24 @@ export default function CommissionEntryPage() {
         render: (row) => row.reference ?? "-",
       },
       {
-        key: "policyDate",
-        header: "Policy Date",
-        width: "9rem",
-        className: "commission-policy-date-cell",
-        render: (row) => formatDate(row.policyDate),
+        key: "agentName",
+        header: "Agent",
+        width: "13rem",
+        className: "commission-agent-cell",
+        render: (row) => row.agent?.type === "agent" ? row.agent.name : "N/A",
+      },
+      {
+        key: "salesPerson",
+        header: "Sales",
+        width: "13rem",
+        className: "commission-agent-cell",
+        render: (row) => row.agent?.type === "sales" ? row.agent.name : "N/A",
+      },
+      {
+        key: "officeCode",
+        header: "Office Code",
+        width: "11rem",
+        render: (row) => row.officeCode ?? "-",
       },
       {
         key: "addOn",
@@ -675,6 +713,13 @@ export default function CommissionEntryPage() {
           render: (row) => row.commissionWorkflow?.reminderNote ?? "-",
         },
       ] : []),
+      {
+        key: "addedBy",
+        header: "Added By",
+        width: "10rem",
+        className: "commission-added-by-cell",
+        render: (row) => row.addedBy ?? "-",
+      },
       {
         key: "actions",
         header: "Actions",
@@ -828,6 +873,7 @@ export default function CommissionEntryPage() {
         className="commission-table-card"
         columns={columns}
         data={rows}
+        serialNumber
         loading={isLoading || (!scope.ready && !scope.isError)}
         emptyTitle={
           scope.isError || isError

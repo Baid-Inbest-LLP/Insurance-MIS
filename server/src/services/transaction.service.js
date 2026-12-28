@@ -167,13 +167,17 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source reference agent netPremium addOn gst premium createdBy";
+	"kind department branch policyDate policyPeriodFrom policyPeriodTo commencementDate officeCode policyNo clientName insurer businessType lob policyType groupName bqp source reference agent netPremium addOn gst premium createdBy";
 const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
 const COMMISSION_LIST_PROJECTION = {
 	kind: 1,
 	department: 1,
 	branch: 1,
 	policyDate: 1,
+	policyPeriodFrom: 1,
+	policyPeriodTo: 1,
+	commencementDate: 1,
+	officeCode: 1,
 	policyNo: 1,
 	clientName: 1,
 	insurer: 1,

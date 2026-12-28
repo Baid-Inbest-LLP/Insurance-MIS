@@ -10,9 +10,9 @@ import {
   useTransactions,
 } from "../../hooks/useTransactions";
 import { ROUTES } from "../../constants";
-import { isHod, isStaffRole, ROLES } from "../../constants/roles";
+import { isHod, isStaffRole } from "../../constants/roles";
 import { getApiErrorMessage } from "../../lib/queryClient";
-import { formatAgentType, formatCurrency, formatDate } from "../../utils/format";
+import { formatCurrency, formatDate } from "../../utils/format";
 import ControlCenterToolbar from "../control-center/ControlCenterToolbar";
 import ConfirmModal from "../../components/common/ConfirmModal";
 import DataTable from "../../components/common/DataTable";
@@ -22,7 +22,6 @@ import RowActions from "../../components/common/RowActions";
 import ReportFilters from "../reports/ReportFilters";
 import useReportScope from "../reports/useReportScope";
 import DraftsModal from "./DraftsModal";
-import KindBadge from "./KindBadge";
 import TransactionForm from "./TransactionForm";
 import PolicyAuditDrawer from "./PolicyAuditDrawer";
 import { transactionsApi } from "../../api/transaction.api";
@@ -155,12 +154,6 @@ export default function TransactionListPage() {
   const canDelete = (transaction) =>
     !staff ||
     (isHod(user.role) && departmentIds.includes(transaction.department));
-  // Department type is useful to administrators working across GI and LI. HODs
-  // and employees are already scoped to their own assigned department(s), so it
-  // is redundant noise in their policy table.
-  const showTypeColumn = [ROLES.ADMIN, ROLES.SUPERADMIN].includes(user?.role) ||
-    (user?.departments?.length ?? 0) > 1;
-
   const closeForm = useCallback(() => setEditing(null), []);
 
   const handleDelete = () => {
@@ -178,35 +171,36 @@ export default function TransactionListPage() {
 
   const columns = [
     {
-      key: "policyDate",
-      header: "Policy Date",
+      key: "policyPeriodFrom",
+      header: "Policy Start Date",
       align: "center",
-      render: (t) => formatDate(t.policyDate),
+      render: (t) => formatDate(t.kind === "li" ? t.commencementDate : t.policyPeriodFrom),
     },
-    ...(showTypeColumn ? [{
-      key: "kind",
-      header: "Type",
+    {
+      key: "policyPeriodTo",
+      header: "Policy End Date",
       align: "center",
-      render: (t) => <KindBadge kind={t.kind} />,
-    }] : []),
-    { key: "policyNo", header: "Policy No.", align: "center" },
+      render: (t) => formatDate(t.kind === "li" ? null : t.policyPeriodTo),
+    },
+    { key: "source", header: "Source", align: "center" },
     {
       key: "clientName",
       header: "Client Name",
       align: "center",
       render: (t) => <span className="settings-user-name">{t.clientName}</span>,
     },
-    {
-      key: "addedBy",
-      header: "Added By",
-      align: "center",
-      render: (t) => t.addedBy ?? "-",
-    },
+    { key: "policyNo", header: "Policy No.", align: "center" },
     {
       key: "insurer",
       header: "Insurer",
       align: "center",
       render: (t) => t.insurer?.name ?? "-",
+    },
+    {
+      key: "lob",
+      header: "LOB",
+      align: "center",
+      render: (t) => t.lob?.name ?? "-",
     },
     {
       key: "businessType",
@@ -215,16 +209,10 @@ export default function TransactionListPage() {
       render: (t) => t.businessType?.name ?? "-",
     },
     {
-      key: "lob",
-      header: "LOB",
-      align: "center",
-      render: (t) => t.kind === "li" ? "-" : (t.lob?.name ?? "-"),
-    },
-    {
       key: "policyType",
-      header: "Type of Policy",
+      header: "Type of Insurance",
       align: "center",
-      render: (t) => t.kind === "li" ? (t.policyType?.name ?? "-") : "-",
+      render: (t) => t.policyType?.name ?? "-",
     },
     {
       key: "groupName",
@@ -238,13 +226,25 @@ export default function TransactionListPage() {
       align: "center",
       render: (t) => t.bqp?.name ?? "-",
     },
-    {
-      key: "agent",
-      header: "Agent / Sales Person",
-      align: "center",
-      render: (t) => t.agent ? `${t.agent.name} (${formatAgentType(t.agent.type)})` : "-",
-    },
     { key: "reference", header: "Reference", align: "center", render: (t) => t.reference ?? "-" },
+    {
+      key: "agentName",
+      header: "Agent",
+      align: "center",
+      render: (t) => t.agent?.type === "agent" ? t.agent.name : "N/A",
+    },
+    {
+      key: "salesPerson",
+      header: "Sales",
+      align: "center",
+      render: (t) => t.agent?.type === "sales" ? t.agent.name : "N/A",
+    },
+    {
+      key: "officeCode",
+      header: "Office Code",
+      align: "center",
+      render: (t) => t.officeCode ?? "-",
+    },
     {
       key: "branch",
       header: "Branch",
@@ -275,7 +275,12 @@ export default function TransactionListPage() {
       align: "right",
       render: (t) => formatCurrency(t.premium),
     },
-    { key: "source", header: "Source", align: "center" },
+    {
+      key: "addedBy",
+      header: "Added By",
+      align: "center",
+      render: (t) => t.addedBy ?? "-",
+    },
     {
       key: "actions",
       header: "Actions",
