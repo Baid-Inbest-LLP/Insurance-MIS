@@ -244,11 +244,7 @@ export default function TransactionListPage() {
       align: "center",
       render: (t) => t.agent ? `${t.agent.name} (${formatAgentType(t.agent.type)})` : "-",
     },
-    { key: "agentReference", header: "Agent Reference", align: "center", render: (t) => t.agent?.reference ?? "-" },
-    { key: "agentBqp", header: "Agent BQP", align: "center", render: (t) => t.agent?.bqp ?? "-" },
     { key: "reference", header: "Reference", align: "center", render: (t) => t.reference ?? "-" },
-    { key: "fileName", header: "File Name", align: "center", render: (t) => t.fileName ?? "-" },
-    { key: "folderName", header: "Folder Name", align: "center", render: (t) => t.folderName ?? "-" },
     {
       key: "branch",
       header: "Branch",

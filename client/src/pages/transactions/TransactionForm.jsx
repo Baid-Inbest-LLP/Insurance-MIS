@@ -656,18 +656,6 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               maxLength={200}
               {...sharedProps}
             />
-            <TextField
-              label="File Name"
-              name="fileName"
-              maxLength={255}
-              {...sharedProps}
-            />
-            <TextField
-              label="Folder Name"
-              name="folderName"
-              maxLength={255}
-              {...sharedProps}
-            />
           </FormGrid>
         </FormSection>
 

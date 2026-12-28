@@ -167,7 +167,7 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source reference fileName folderName agent netPremium addOn gst premium createdBy";
+	"kind department branch policyDate policyNo clientName insurer businessType lob policyType groupName bqp source reference agent netPremium addOn gst premium createdBy";
 const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
 const COMMISSION_LIST_PROJECTION = {
 	kind: 1,
@@ -190,8 +190,6 @@ const COMMISSION_LIST_PROJECTION = {
 	createdBy: 1,
 	agent: 1,
 	reference: 1,
-	fileName: 1,
-	folderName: 1,
 	commission: 1,
 	commissionWorkflow: 1,
 };
@@ -418,7 +416,7 @@ const masterItem = (transaction, field, names, departmentId) => {
 
 // The stored record without internal fields; master item ids become { _id, name }.
 const toTransactionDto = (transaction, names) => {
-	const { __v, deletedAt, updatedBy, branch, agent, ...dto } = transaction;
+	const { __v, deletedAt, updatedBy, fileName, folderName, branch, agent, ...dto } = transaction;
 	dto.addOn = dto.addOn ?? 0;
 
 	for (const field of Object.keys(MASTER_FIELDS))

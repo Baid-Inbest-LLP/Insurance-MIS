@@ -191,8 +191,6 @@ export default function TransactionDetailPage() {
         <Detail label="BQP">{t.bqp?.name}</Detail>
         <Detail label="Source">{t.source}</Detail>
         <Detail label="Reference">{t.reference}</Detail>
-        <Detail label="File Name">{t.fileName}</Detail>
-        <Detail label="Folder Name">{t.folderName}</Detail>
       </Section>
 
       {isGi ? (
