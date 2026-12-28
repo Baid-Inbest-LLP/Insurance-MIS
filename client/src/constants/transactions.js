@@ -37,5 +37,6 @@ export const COMMISSION_APPROVAL_STATUSES = [
 
 export const COMMISSION_PAYMENT_STATUSES = [
   { value: 'pending_payment', label: 'Pending' },
+  { value: 'partially_received', label: 'Partially Received' },
   { value: 'received', label: 'Received' },
 ];

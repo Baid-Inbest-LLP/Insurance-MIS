@@ -162,7 +162,8 @@ export const listCommissionEntries = asyncHandler(async (req, res) => {
 });
 
 export const exportCommissionEntries = asyncHandler(async (req, res) => {
-  const tab = req.validated.query.tab;
+  const requestedTab = req.validated.query.tab;
+  const tab = requestedTab === "completed-entry" ? "received" : requestedTab;
   const rows = await transactionService.exportCommissionEntries({
     actor: req.user,
     filters: req.validated.query,
@@ -170,9 +171,9 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
   const companyInfo = await resolveReportCompanyInfo(
     rows.map((row) => row.branch?._id),
   );
-  const title = tab === "completed-entry" ? "Commission Entered Policies" : "Pending Commission Policies";
+  const title = tab === "received" ? "Commission Received Policies" : tab === "reminder" ? "Commission Reminders" : "Pending Commission Policies";
   const workbook = buildBrandedWorkbook({
-    sheetName: tab === "completed-entry" ? "Commission Entered" : "Pending",
+    sheetName: tab === "received" ? "Commission Received" : tab === "reminder" ? "Reminders" : "Pending",
     title,
     branding: {
       ...reportBranding,
@@ -193,8 +194,11 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
       { header: "Policy Date", key: "policyDate", width: 16, type: "date" },
       { header: "Add On", key: "addOn", width: 16, type: "currency" },
       { header: "Gross Premium", key: "premium", width: 18, type: "currency" },
-      { header: "Approval", key: "approval", width: 20 },
       { header: "Commission Status", key: "commissionStatus", width: 20 },
+      { header: "Received Amount", key: "receivedAmount", width: 18, type: "currency" },
+      { header: "Outstanding Amount", key: "outstandingAmount", width: 20, type: "currency" },
+      { header: "Reminder Date", key: "reminderDate", width: 16, type: "date" },
+      { header: "Reminder Note", key: "reminderNote", width: 30 },
       { header: "Commission", key: "commission", width: 18, type: "currency" },
     ],
     rows: rows.map((row) => ({
@@ -204,14 +208,17 @@ export const exportCommissionEntries = asyncHandler(async (req, res) => {
       agent: row.agent?.name ?? "-",
       agentReference: row.agent?.reference ?? "-",
       agentBqp: row.agent?.bqp ?? "-",
-      approval: String(row.commissionWorkflow?.approvalStatus ?? "pending_approval").replaceAll("_", " "),
       commissionStatus: row.commissionWorkflow?.entryStatus === "entered"
         ? String(row.commissionWorkflow.paymentStatus ?? "pending_payment").replaceAll("_", " ")
         : "Not entered",
+      receivedAmount: row.commissionWorkflow?.receivedAmount ?? 0,
+      outstandingAmount: row.commissionWorkflow?.outstandingAmount ?? 0,
+      reminderDate: row.commissionWorkflow?.reminderDate ?? null,
+      reminderNote: row.commissionWorkflow?.reminderNote ?? "-",
       commission: row.commission?.totalCommission ?? row.commission?.amount ?? 0,
     })),
   });
-  await sendWorkbook(res, workbook, tab === "completed-entry" ? "commission-entered.xlsx" : "pending-commission.xlsx");
+  await sendWorkbook(res, workbook, tab === "received" ? "commission-received.xlsx" : tab === "reminder" ? "commission-reminders.xlsx" : "pending-commission.xlsx");
 });
 
 export const updateCommissionWorkflow = asyncHandler(async (req, res) => {

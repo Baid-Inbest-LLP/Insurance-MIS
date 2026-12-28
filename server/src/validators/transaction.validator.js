@@ -90,6 +90,14 @@ const giCommission = z
         message: 'Total commission must equal OD commission + TP commission',
       });
     }
+    const expectedPercent = Number((commission.odCommissionPercent + commission.tpCommissionPercent).toFixed(2));
+    if (commission.totalCommissionPercent !== expectedPercent) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['totalCommissionPercent'],
+        message: 'Total commission % must equal OD commission % + TP commission %',
+      });
+    }
   });
 
 const liCommission = z.object({
@@ -255,7 +263,7 @@ export const policyActivityQuerySchema = z
   });
 
 export const commissionEntryQuerySchema = z.object({
-  tab: z.enum(['pending-entry', 'completed-entry']).default('pending-entry'),
+  tab: z.enum(['pending-entry', 'completed-entry', 'received', 'reminder']).default('pending-entry'),
   approvalStatus: z.enum(COMMISSION_APPROVAL_STATUSES).optional(),
   commissionStatus: z.enum(COMMISSION_PAYMENT_STATUSES).optional(),
   kind: z.enum(Object.values(TRANSACTION_KINDS)).optional(),
@@ -272,6 +280,8 @@ export const commissionEntryQuerySchema = z.object({
   source: sourceSchema.optional(),
   from: date('From date').optional(),
   to: date('To date').optional(),
+  reminderFrom: date('Reminder from date').optional(),
+  reminderTo: date('Reminder to date').optional(),
   search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -286,6 +296,9 @@ export const commissionWorkflowBodySchema = z.object({
   paymentStatus: z.enum(COMMISSION_PAYMENT_STATUSES).optional(),
   paymentReference: workflowText('Payment reference', 100),
   receivedDate: optionalDate('Payment received date'),
+  paymentAmount: z.coerce.number().min(0, 'Payment amount cannot be negative').optional(),
+  reminderDate: optionalDate('Reminder date'),
+  reminderNote: workflowText('Reminder note', 500),
   remarks: workflowText('Remarks', 500),
   commission: z.union([giCommission, liCommission]).optional(),
 }).strict();

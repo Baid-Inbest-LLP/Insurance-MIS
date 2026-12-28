@@ -19,6 +19,18 @@ const masterItemId = (options = {}) => ({ type: ObjectId, required: true, ...opt
 const percentage = () => ({ type: Number, required: true, min: 0, max: 100 });
 const commissionStatus = { type: String, enum: COMMISSION_STATUSES, required: true };
 
+const commissionPaymentSchema = new mongoose.Schema(
+  {
+    amount: amount(),
+    receivedDate: { type: Date, required: true },
+    paymentReference: { type: String, trim: true, maxlength: 100, required: true },
+    remarks: { type: String, trim: true, maxlength: 500 },
+    createdBy: { type: ObjectId, ref: 'User', required: true },
+    createdAt: { type: Date, required: true, default: Date.now },
+  },
+  { _id: true, strict: 'throw' },
+);
+
 // Stored separately from the amount subdocuments: a policy can wait for insurer
 // approval before there is an amount to enter.
 const commissionWorkflowSchema = new mongoose.Schema(
@@ -33,6 +45,12 @@ const commissionWorkflowSchema = new mongoose.Schema(
     enteredBy: { type: ObjectId, ref: 'User', default: null },
     receivedDate: { type: Date, default: null },
     paymentReference: { type: String, trim: true, maxlength: 100 },
+    payments: { type: [commissionPaymentSchema], default: [] },
+    receivedAmount: { type: Number, min: 0, default: 0 },
+    outstandingAmount: { type: Number, min: 0, default: 0 },
+    reminderDate: { type: Date, default: null },
+    reminderNote: { type: String, trim: true, maxlength: 500 },
+    lastReminderDate: { type: Date, default: null },
     remarks: { type: String, trim: true, maxlength: 500 },
   },
   { _id: false, strict: 'throw' },

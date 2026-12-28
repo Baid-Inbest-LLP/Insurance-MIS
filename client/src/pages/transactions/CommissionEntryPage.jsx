@@ -9,7 +9,6 @@ import {
   useUpdateCommissionWorkflow,
 } from "../../hooks/useTransactions";
 import {
-  COMMISSION_APPROVAL_STATUSES,
   COMMISSION_PAYMENT_STATUSES,
   TRANSACTION_KINDS,
 } from "../../constants/transactions";
@@ -36,7 +35,8 @@ import { downloadBlobResponse } from "../../utils/download";
 
 const TABS = [
   ["pending-entry", "Pending"],
-  ["completed-entry", "Commission Entered"],
+  ["received", "Commission Received"],
+  ["reminder", "Reminder"],
 ];
 
 const amount = (value) => (value === "" ? 0 : Number(value));
@@ -47,15 +47,24 @@ function WorkflowModal({ transaction, onClose }) {
   const { data: user } = useMe();
   const mutation = useUpdateCommissionWorkflow();
   const workflow = transaction.commissionWorkflow;
-  const [approvalStatus, setApprovalStatus] = useState(workflow.approvalStatus);
+  // Approval is no longer a user-facing step. Processing a commission
+  // automatically sends the compatible backend value as approved.
+  const approvalStatus = "approved";
   const [paymentStatus, setPaymentStatus] = useState(
     workflow.paymentStatus ?? "pending_payment",
+  );
+  const latestPayment = workflow.payments?.[workflow.payments.length - 1];
+  const initialPaymentAmount = Number(
+    latestPayment?.amount ?? workflow.receivedAmount ?? 0,
   );
   const [editingCommission, setEditingCommission] = useState(false);
   const [values, setValues] = useState(() => ({
     insurerApprovalReference: workflow.insurerApprovalReference ?? "",
     paymentReference: workflow.paymentReference ?? "",
     receivedDate: isoDate(workflow.receivedDate),
+    paymentAmount: initialPaymentAmount > 0 ? String(initialPaymentAmount) : "",
+    reminderDate: isoDate(workflow.reminderDate),
+    reminderNote: workflow.reminderNote ?? "",
     remarks: workflow.remarks ?? "",
     odCommission: transaction.commission?.odCommission ?? "",
     tpCommission: transaction.commission?.tpCommission ?? "",
@@ -69,8 +78,6 @@ function WorkflowModal({ transaction, onClose }) {
   }));
   const entered = workflow.entryStatus === "entered";
   const canCorrect = !isStaffRole(user?.role) || isHod(user?.role);
-  const approvalLocked =
-    workflow.approvalStatus !== "pending_approval" && !canCorrect;
   const paymentLocked = workflow.paymentStatus === "received" && !canCorrect;
   const isGi = transaction.kind === TRANSACTION_KINDS.GI;
   const set = (name, value) =>
@@ -95,13 +102,42 @@ function WorkflowModal({ transaction, onClose }) {
     (field) => values[field] !== "",
   );
 
+  useEffect(() => {
+    if (!isGi) return;
+    const calculatedTotal = String(
+      moneyValue(amount(values.odCommission) + amount(values.tpCommission)),
+    );
+    const calculatedPercent = String(
+      moneyValue(
+        amount(values.odCommissionPercent) + amount(values.tpCommissionPercent),
+      ),
+    );
+    setValues((current) =>
+      current.totalCommission === calculatedTotal &&
+      current.totalCommissionPercent === calculatedPercent
+        ? current
+        : {
+            ...current,
+            totalCommission: calculatedTotal,
+            totalCommissionPercent: calculatedPercent,
+          },
+    );
+  }, [
+    isGi,
+    values.odCommission,
+    values.tpCommission,
+    values.odCommissionPercent,
+    values.tpCommissionPercent,
+  ]);
+
   const submit = async (event) => {
     event.preventDefault();
     const data = {
       expectedVersion: workflow.version ?? 0,
-      approvalStatus,
-      insurerApprovalReference: values.insurerApprovalReference,
+      approvalStatus: "approved",
       remarks: values.remarks,
+      reminderDate: values.reminderDate || null,
+      reminderNote: values.reminderNote,
     };
     if (approvalStatus === "approved") {
       if ((!entered || editingCommission) && commissionStarted) {
@@ -122,25 +158,24 @@ function WorkflowModal({ transaction, onClose }) {
             };
       }
       if (entered || data.commission) {
-        if (
-          paymentStatus === "received" &&
-          workflow.paymentStatus !== "received" &&
-          !values.paymentReference.trim()
-        ) {
+        const paymentAmount = amount(values.paymentAmount);
+        const newPayment =
+          paymentStatus !== (workflow.paymentStatus ?? "pending_payment") ||
+          paymentAmount !== initialPaymentAmount;
+        if ((newPayment && paymentAmount > 0 || paymentStatus === "received" && newPayment) && !values.paymentReference.trim()) {
           notifications.show({
-            message:
-              "Payment reference is required when marking commission as received",
+            message: "Payment reference is required for a payment",
             color: "red",
           });
           return;
         }
         data.paymentStatus = paymentStatus;
+        if (newPayment && paymentAmount > 0) data.paymentAmount = paymentAmount;
         data.paymentReference = values.paymentReference;
-        if (paymentStatus === "received") {
+        if (newPayment && (paymentAmount > 0 || paymentStatus === "received")) {
           if (!values.receivedDate) {
             notifications.show({
-              message:
-                "Payment received date is required when marking commission as received",
+              message: "Payment received date is required for a payment",
               color: "red",
             });
             return;
@@ -194,39 +229,6 @@ function WorkflowModal({ transaction, onClose }) {
     >
       <div className="space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <FormField label="Commission approval">
-            <select
-              className="input-field"
-              value={approvalStatus}
-              disabled={approvalLocked}
-              onChange={(event) => setApprovalStatus(event.target.value)}
-            >
-              {COMMISSION_APPROVAL_STATUSES.map((status) => (
-                <option
-                  key={status.value}
-                  value={status.value}
-                  disabled={
-                    (entered || commissionStarted) &&
-                    status.value === "rejected"
-                  }
-                >
-                  {status.label}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <FormField label="Insurer approval reference">
-            <input
-              className="input-field"
-              value={values.insurerApprovalReference}
-              disabled={
-                workflow.approvalStatus !== "pending_approval" && !canCorrect
-              }
-              onChange={(event) =>
-                set("insurerApprovalReference", event.target.value)
-              }
-            />
-          </FormField>
         </div>
         {approvalStatus === "approved" &&
           entered &&
@@ -272,7 +274,21 @@ function WorkflowModal({ transaction, onClose }) {
                 className="input-field"
                 value={paymentStatus}
                 disabled={paymentLocked}
-                onChange={(event) => setPaymentStatus(event.target.value)}
+                onChange={(event) => {
+                  const nextStatus = event.target.value;
+                  if (nextStatus !== paymentStatus) {
+                    setValues((current) => ({
+                      ...current,
+                      paymentReference: "",
+                      receivedDate: "",
+                      paymentAmount:
+                        nextStatus === "received" && workflow.outstandingAmount > 0
+                          ? String(workflow.outstandingAmount)
+                          : "",
+                    }));
+                  }
+                  setPaymentStatus(nextStatus);
+                }}
               >
                 {COMMISSION_PAYMENT_STATUSES.map((status) => (
                   <option key={status.value} value={status.value}>
@@ -281,6 +297,19 @@ function WorkflowModal({ transaction, onClose }) {
                 ))}
               </select>
             </FormField>
+            {paymentStatus !== "received" && (
+              <FormField label="Payment amount" hint="Enter each partial receipt separately">
+                <input
+                  className="input-field"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={values.paymentAmount}
+                  disabled={paymentLocked}
+                  onChange={(event) => set("paymentAmount", event.target.value)}
+                />
+              </FormField>
+            )}
             <FormField label="Payment reference">
               <input
                 className="input-field"
@@ -291,7 +320,7 @@ function WorkflowModal({ transaction, onClose }) {
                 }
               />
             </FormField>
-            {paymentStatus === "received" && (
+            {(values.paymentAmount !== "" && amount(values.paymentAmount) > 0 || paymentStatus === "received") && (
               <FormField label="Payment received date" required>
                 <DateInput
                   {...dateInputProps}
@@ -312,6 +341,24 @@ function WorkflowModal({ transaction, onClose }) {
               bank account.
             </p>
           )}
+        {approvalStatus === "approved" && (entered || commissionStarted) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <FormField label="Reminder date">
+              <DateInput
+                {...dateInputProps}
+                value={values.reminderDate || null}
+                onChange={(value) => set("reminderDate", value ?? "")}
+              />
+            </FormField>
+            <FormField label="Reminder note">
+              <input
+                className="input-field"
+                value={values.reminderNote}
+                onChange={(event) => set("reminderNote", event.target.value)}
+              />
+            </FormField>
+          </div>
+        )}
         <FormField label="Remarks">
           <textarea
             className="input-field min-h-20"
@@ -358,9 +405,11 @@ export default function CommissionEntryPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const prefetchTransaction = usePrefetchTransaction();
-  const tab =
-    searchParams.get("tab") === "completed-entry"
-      ? "completed-entry"
+  const requestedTab = searchParams.get("tab");
+  const tab = requestedTab === "completed-entry"
+    ? "received"
+    : ["pending-entry", "received", "reminder"].includes(requestedTab)
+      ? requestedTab
       : "pending-entry";
   const requestedPage = Number(searchParams.get("page"));
   const page =
@@ -370,6 +419,8 @@ export default function CommissionEntryPage() {
   const urlSearch = searchParams.get("search") ?? "";
   const commissionStatus = searchParams.get("commissionStatus") ?? "";
   const approvalStatus = searchParams.get("approvalStatus") ?? "";
+  const reminderFrom = searchParams.get("reminderFrom") ?? "";
+  const reminderTo = searchParams.get("reminderTo") ?? "";
   const [search, setSearch] = useState(urlSearch);
   const [selected, setSelected] = useState(null);
   const [addingPolicy, setAddingPolicy] = useState(false);
@@ -400,6 +451,8 @@ export default function CommissionEntryPage() {
     urlSearch ||
       approvalStatus ||
       commissionStatus ||
+      reminderFrom ||
+      reminderTo ||
       Object.values(scope.filters).some(Boolean) ||
       searchParams.has("from") ||
       searchParams.has("to"),
@@ -416,6 +469,8 @@ export default function CommissionEntryPage() {
         search: "",
         approvalStatus: "",
         commissionStatus: "",
+        reminderFrom: "",
+        reminderTo: "",
         branch: "",
         lob: "",
         policyType: "",
@@ -442,9 +497,11 @@ export default function CommissionEntryPage() {
         tab,
         ...(approvalStatus && { approvalStatus }),
         ...(commissionStatus && { commissionStatus }),
+        ...(tab === "reminder" && reminderFrom && { reminderFrom }),
+        ...(tab === "reminder" && reminderTo && { reminderTo }),
         ...scope.params,
       });
-      downloadBlobResponse(response, tab === "completed-entry" ? "commission-entered.xlsx" : "pending-commission.xlsx");
+      downloadBlobResponse(response, tab === "received" ? "commission-received.xlsx" : tab === "reminder" ? "commission-reminders.xlsx" : "pending-commission.xlsx");
     } catch (error) {
       notifications.show({
         message: getApiErrorMessage(error, "Could not download the Excel report"),
@@ -485,6 +542,8 @@ export default function CommissionEntryPage() {
       ...(urlSearch && { search: urlSearch }),
       ...(approvalStatus && { approvalStatus }),
       ...(commissionStatus && { commissionStatus }),
+      ...(tab === "reminder" && reminderFrom && { reminderFrom }),
+      ...(tab === "reminder" && reminderTo && { reminderTo }),
       ...scope.params,
     },
     scope.ready,
@@ -596,25 +655,6 @@ export default function CommissionEntryPage() {
         render: (row) => formatCurrency(row.premium),
       },
       {
-        key: "approval",
-        header: "Approval",
-        width: "12rem",
-        className: "commission-approval-cell",
-        render: (row) => {
-          const status = COMMISSION_APPROVAL_STATUSES.find(
-            (item) => item.value === row.commissionWorkflow.approvalStatus,
-          );
-          if (!status) return "-";
-          return (
-            <span
-              className={`commission-approval-badge commission-approval-badge--${status.value}`}
-            >
-              {status.label}
-            </span>
-          );
-        },
-      },
-      {
         key: "payment",
         header: "Commission Status",
         width: "11rem",
@@ -634,6 +674,34 @@ export default function CommissionEntryPage() {
           );
         },
       },
+      {
+        key: "receivedAmount",
+        header: "Received Amount",
+        width: "11rem",
+        align: "right",
+        render: (row) => formatCurrency(row.commissionWorkflow?.receivedAmount ?? 0),
+      },
+      {
+        key: "outstandingAmount",
+        header: "Outstanding Amount",
+        width: "12rem",
+        align: "right",
+        render: (row) => formatCurrency(row.commissionWorkflow?.outstandingAmount ?? 0),
+      },
+      ...(tab === "reminder" ? [
+        {
+          key: "reminderDate",
+          header: "Reminder Date",
+          width: "11rem",
+          render: (row) => formatDate(row.commissionWorkflow?.reminderDate),
+        },
+        {
+          key: "reminderNote",
+          header: "Reminder Note",
+          width: "16rem",
+          render: (row) => row.commissionWorkflow?.reminderNote ?? "-",
+        },
+      ] : []),
       {
         key: "actions",
         header: "Actions",
@@ -673,19 +741,19 @@ export default function CommissionEntryPage() {
                   onPrefetch: () => prefetchTransaction(row._id),
                 }}
               />
-              <button
+              {tab !== "received" && <button
                 type="button"
                 className="btn-secondary whitespace-nowrap text-xs py-1.5 px-2"
                 onClick={() => setSelected(row)}
               >
                 Process
-              </button>
+              </button>}
             </div>
           );
         },
       },
     ],
-    [navigate, prefetchTransaction, user?._id, user?.role],
+    [navigate, prefetchTransaction, tab, user?._id, user?.role],
   );
 
   return (
@@ -701,22 +769,26 @@ export default function CommissionEntryPage() {
         onAction={() => setAddingPolicy(true)}
       />
       <ReportFilters scope={scope}>
-        <select
-          className="input-field w-full sm:w-52"
-          value={approvalStatus}
-          onChange={(event) =>
-            updateQueueParams({ approvalStatus: event.target.value, page: "" })
-          }
-          aria-label="Approval status"
-        >
-          <option value="">All approval statuses</option>
-          {COMMISSION_APPROVAL_STATUSES.map((status) => (
-            <option key={status.value} value={status.value}>
-              {status.label}
-            </option>
-          ))}
-        </select>
-        {tab === "completed-entry" && (
+        {tab === "reminder" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <DateInput
+              {...dateInputProps}
+              value={reminderFrom || null}
+              maxDate={reminderTo || undefined}
+              onChange={(value) => updateQueueParams({ reminderFrom: value ?? "", page: "" })}
+              aria-label="Reminder from date"
+            />
+            <span className="text-sm text-gray-400">to</span>
+            <DateInput
+              {...dateInputProps}
+              value={reminderTo || null}
+              minDate={reminderFrom || undefined}
+              onChange={(value) => updateQueueParams({ reminderTo: value ?? "", page: "" })}
+              aria-label="Reminder to date"
+            />
+          </div>
+        )}
+        {tab !== "pending-entry" && (
           <select
             className="input-field w-full sm:w-44"
             value={commissionStatus}
@@ -749,9 +821,11 @@ export default function CommissionEntryPage() {
       <div className="card p-3 flex flex-wrap items-center gap-2">
         {TABS.map(([value, label]) => {
           const count =
-            value === "pending-entry"
-              ? data?.pagination?.tabCounts?.pending
-              : data?.pagination?.tabCounts?.completed;
+              value === "pending-entry"
+                ? data?.pagination?.tabCounts?.pending
+                : value === "received"
+                  ? data?.pagination?.tabCounts?.received
+                  : data?.pagination?.tabCounts?.reminder;
           return (
             <button
               key={value}

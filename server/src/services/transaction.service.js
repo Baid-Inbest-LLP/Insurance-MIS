@@ -246,17 +246,64 @@ const canManageCommissionWorkflow = (actor, transaction) => {
 
 const legacyWorkflow = (transaction) => {
 	const saved = transaction.commissionWorkflow;
-	if (saved?.approvalStatus)
-		return { ...(saved.toObject?.() ?? saved), version: saved.version ?? 0 };
+	if (saved?.approvalStatus) {
+		const workflow = { ...(saved.toObject?.() ?? saved), version: saved.version ?? 0 };
+		const total = transaction.kind === TRANSACTION_KINDS.GI
+			? Number(transaction.commission?.totalCommission ?? 0)
+			: Number(transaction.commission?.amount ?? 0);
+		const receivedAmount = workflow.payments?.length
+			? workflow.payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
+			: Number(workflow.receivedAmount ?? (workflow.paymentStatus === "received" ? total : 0));
+		const outstandingAmount = Math.max(0, Number((total - receivedAmount).toFixed(2)));
+		return {
+			...workflow,
+			receivedAmount: Number(receivedAmount.toFixed(2)),
+			outstandingAmount,
+			paymentStatus: workflow.entryStatus !== "entered"
+				? null
+				: outstandingAmount <= 0 && total > 0
+					? "received"
+					: receivedAmount > 0
+						? "partially_received"
+						: "pending_payment",
+		};
+	}
 	if (!transaction.commission)
-    return { approvalStatus: "pending_approval", entryStatus: "not_entered", paymentStatus: null, version: 0 };
+    return { approvalStatus: "pending_approval", entryStatus: "not_entered", paymentStatus: null, version: 0, receivedAmount: 0, outstandingAmount: 0 };
+	const total = transaction.kind === TRANSACTION_KINDS.GI
+		? Number(transaction.commission.totalCommission ?? 0)
+		: Number(transaction.commission.amount ?? 0);
 	return {
 		approvalStatus: "approved",
 		entryStatus: "entered",
 		paymentStatus: transaction.commission.status === "received" ? "received" : "pending_payment",
+        receivedAmount: transaction.commission.status === "received" ? total : 0,
+        outstandingAmount: transaction.commission.status === "received" ? 0 : total,
     version: 0,
 	};
 };
+
+const buildPolicySearchQuery = (search) => {
+	const terms = String(search ?? "")
+		.trim()
+		.split(/\s+/)
+		.filter(Boolean);
+	if (!terms.length) return null;
+
+	return {
+		$and: terms.map((term) => {
+			const pattern = escapeRegex(term);
+			return {
+				$or: [
+					{ policyNo: { $regex: pattern, $options: "i" } },
+					{ clientName: { $regex: pattern, $options: "i" } },
+				],
+			};
+		}),
+	};
+};
+
+const isoDateValue = (value) => (value ? new Date(value).toISOString().slice(0, 10) : "");
 
 const canDelete = (actor, transaction) =>
 	!isStaffRole(actor.role) ||
@@ -459,11 +506,8 @@ export const listTransactions = async ({ actor, filters, exportAll = false }) =>
 	if (from || endExclusive)
 		query.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
 	if (search) {
-		const pattern = escapeRegex(search);
-		query.$or = [
-			{ policyNo: { $regex: pattern, $options: "i" } },
-			{ clientName: { $regex: pattern, $options: "i" } },
-		];
+		const searchQuery = buildPolicySearchQuery(search);
+		if (searchQuery) Object.assign(query, searchQuery);
 	}
 
 	const transactionsQuery = Transaction.find(query)
@@ -659,8 +703,20 @@ export const deleteTransaction = async ({ id, actor, session = null }) => {
 	}, session);
 };
 
-const commissionTabQuery = (tab) => {
+const commissionTabQuery = (tab, reminderFrom, reminderTo) => {
 	const legacy = { commissionWorkflow: { $exists: false } };
+	if (tab === "reminder") {
+		const start = reminderFrom ? new Date(reminderFrom) : reminderTo ? new Date(reminderTo) : new Date();
+		start.setUTCHours(0, 0, 0, 0);
+		const end = reminderTo ? new Date(reminderTo) : new Date(start);
+		end.setUTCHours(0, 0, 0, 0);
+		end.setUTCDate(end.getUTCDate() + 1);
+		return {
+			"commissionWorkflow.reminderDate": { $gte: start, $lt: end },
+			"commissionWorkflow.entryStatus": "entered",
+			"commissionWorkflow.paymentStatus": { $ne: "received" },
+		};
+	}
 	if (tab === "pending-entry")
 		return {
 			$or: [
@@ -669,15 +725,15 @@ const commissionTabQuery = (tab) => {
 				// Rejected is not an entered commission. It stays in this work queue so
 				// the insurer decision remains visible without inflating Entry Done.
 				{ "commissionWorkflow.approvalStatus": "rejected" },
-				{ ...legacy, commission: { $exists: false } },
+				{ ...legacy, $or: [{ commission: { $exists: false } }, { "commission.status": "pending" }] },
 			],
 		};
 	// Entry Done means an amount has actually been recorded, regardless of
 	// whether its payment is still pending or has arrived.
 	return {
 		$or: [
-			{ "commissionWorkflow.entryStatus": "entered" },
-			{ ...legacy, "commission.status": { $in: ["pending", "received"] } },
+			{ "commissionWorkflow.entryStatus": "entered", "commissionWorkflow.paymentStatus": "received" },
+			{ ...legacy, "commission.status": "received" },
 		],
 	};
 };
@@ -687,7 +743,9 @@ const commissionTabQuery = (tab) => {
 // entry are separate responsibilities.
 export const listCommissionEntries = async ({ actor, filters, exportAll = false }) => {
 	if (!canViewCommission(actor)) throw ApiError.forbidden("You do not have permission to manage commission");
-	const { page, limit, search, from, to, kind, department, approvalStatus, commissionStatus } = filters;
+	const { page, limit, search, from, to, reminderFrom, reminderTo, kind, department, approvalStatus, commissionStatus } = filters;
+	const requestedTab = filters.tab;
+	const activeTab = requestedTab === "completed-entry" ? "received" : requestedTab;
 	// `find`/`countDocuments` cast validated string ids using the model schema,
 	// whereas aggregation `$match` does not. Convert every id filter before
 	// sharing this query with both code paths.
@@ -740,23 +798,26 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 	if (from || endExclusive)
 		baseQuery.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
 	if (search) {
-		const pattern = escapeRegex(search);
-		appendAnd({
-			$or: [
-				{ policyNo: { $regex: pattern, $options: "i" } },
-				{ clientName: { $regex: pattern, $options: "i" } },
-			],
-		});
+		const searchQuery = buildPolicySearchQuery(search);
+		if (searchQuery) appendAnd(searchQuery);
 	}
 	const queueQuery = (queueTab) => ({
 		...baseQuery,
-		$and: [...(baseQuery.$and ?? []), commissionTabQuery(queueTab)],
+		$and: [
+			...(baseQuery.$and ?? []),
+			commissionTabQuery(
+				queueTab,
+				reminderFrom ?? (queueTab === "reminder" ? from : undefined),
+				reminderTo ?? (queueTab === "reminder" ? to : undefined),
+			),
+		],
 	});
-	const query = queueQuery(filters.tab);
-	const [total, pendingCount, completedCount, transactions] = await Promise.all([
+	const query = queueQuery(activeTab);
+	const [total, pendingCount, receivedCount, reminderCount, transactions] = await Promise.all([
 		Transaction.countDocuments(query),
 		Transaction.countDocuments(queueQuery("pending-entry")),
-		Transaction.countDocuments(queueQuery("completed-entry")),
+		Transaction.countDocuments(queueQuery("received")),
+		Transaction.countDocuments(queueQuery("reminder")),
 		// Sort by record creation time so the newest added commission records are
 		// shown first within the selected queue tab.
 		Transaction.aggregate([
@@ -777,7 +838,7 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 			pages: Math.ceil(total / limit) || 1,
 			total,
 			limit,
-			tabCounts: { pending: pendingCount, completed: completedCount },
+			tabCounts: { pending: pendingCount, received: receivedCount, reminder: reminderCount },
 		},
 	};
 };
@@ -853,6 +914,17 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 	const approvalStatus = data.approvalStatus ?? current.approvalStatus;
 	const hasStoredCommission = Boolean(transaction.commission);
 	const hasCommission = Boolean(data.commission ?? transaction.commission);
+	const totalCommission = transaction.kind === TRANSACTION_KINDS.GI
+		? Number((data.commission ?? transaction.commission)?.totalCommission ?? 0)
+		: Number((data.commission ?? transaction.commission)?.amount ?? 0);
+	const paymentAmount = data.paymentAmount === undefined ? 0 : Number(data.paymentAmount);
+	if (!Number.isFinite(paymentAmount) || paymentAmount < 0)
+		throw ApiError.badRequest("Payment amount cannot be negative");
+	const paymentAmountChanged = paymentAmount > 0;
+	const reminderDateChanged = data.reminderDate !== undefined &&
+		isoDateValue(data.reminderDate) !== isoDateValue(current.reminderDate);
+	const reminderNoteChanged = data.reminderNote !== undefined &&
+		data.reminderNote !== (current.reminderNote ?? "");
 	const approvalChanged = approvalStatus !== current.approvalStatus;
 	const paymentChanged = data.paymentStatus && data.paymentStatus !== current.paymentStatus;
 	const commissionAmountsChanged = Boolean(data.commission) &&
@@ -890,10 +962,19 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		if (enteredAmount <= 0 && !data.remarks)
 			throw ApiError.badRequest("Enter a commission amount greater than zero, or add remarks explaining the nil commission");
 	}
-	if (data.receivedDate && data.paymentStatus !== "received")
-		throw ApiError.badRequest("Payment received date can only be set when commission status is Received");
+	if (paymentAmountChanged) {
+		if (!data.receivedDate) throw ApiError.badRequest("Payment received date is required");
+		if (!data.paymentReference?.trim()) throw ApiError.badRequest("Payment reference is required");
+		if (!hasCommission || totalCommission <= 0) throw ApiError.badRequest("Enter the commission amount before recording a payment");
+		const availableOutstanding = data.commission ? totalCommission : Number(current.outstandingAmount ?? totalCommission);
+		if (paymentAmount > availableOutstanding)
+			throw ApiError.badRequest("Payment amount cannot exceed the outstanding commission");
+	}
+	if (data.paymentStatus === "partially_received" && current.paymentStatus !== "partially_received" && !paymentAmountChanged)
+		throw ApiError.badRequest("Enter the payment amount for a partial receipt");
 	if (!approvalChanged && !paymentChanged && !commissionAmountsChanged && !approvalReferenceChanged &&
-		!paymentReferenceChanged && !receivedDateChanged && !remarksChanged)
+		!paymentReferenceChanged && !receivedDateChanged && !remarksChanged && !paymentAmountChanged &&
+		!reminderDateChanged && !reminderNoteChanged)
 		throw ApiError.badRequest("No commission workflow changes to save");
 
 	const now = new Date();
@@ -904,6 +985,8 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		...(data.insurerApprovalReference !== undefined && { insurerApprovalReference: data.insurerApprovalReference }),
 		...(data.paymentReference !== undefined && { paymentReference: data.paymentReference }),
 		...(data.remarks !== undefined && { remarks: data.remarks }),
+		...(data.reminderDate !== undefined && { reminderDate: data.reminderDate || null }),
+		...(data.reminderNote !== undefined && { reminderNote: data.reminderNote }),
 	};
 	if (approvalStatus === "approved" && approvalChanged) next.approvalDate = now;
 	if (approvalStatus === "rejected") {
@@ -919,6 +1002,28 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		next.entryStatus = "not_entered";
 		next.paymentStatus = null;
 	}
+	if (data.commission) {
+		next.receivedAmount = 0;
+		next.outstandingAmount = totalCommission;
+		next.payments = [];
+	}
+	if (paymentAmountChanged) {
+		const payments = [...(current.payments ?? [])];
+		payments.push({
+			amount: paymentAmount,
+			receivedDate: data.receivedDate,
+			paymentReference: data.paymentReference.trim(),
+			remarks: data.remarks,
+			createdBy: actor._id,
+			createdAt: now,
+		});
+		next.payments = payments;
+		next.receivedAmount = Number((Number(current.receivedAmount ?? 0) + paymentAmount).toFixed(2));
+		next.outstandingAmount = Math.max(0, Number((totalCommission - next.receivedAmount).toFixed(2)));
+		next.paymentStatus = next.outstandingAmount <= 0 ? "received" : "partially_received";
+		next.receivedDate = data.receivedDate;
+		next.paymentReference = data.paymentReference.trim();
+	}
 	if (data.paymentStatus) {
 		if (next.entryStatus !== "entered")
 			throw ApiError.badRequest("Enter the commission amount before updating payment status");
@@ -929,6 +1034,16 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 			next.receivedDate = data.receivedDate ?? current.receivedDate;
 		}
 		if (data.paymentStatus === "pending_payment") next.receivedDate = null;
+	}
+	if (next.entryStatus === "entered" && !paymentAmountChanged) {
+		const receivedAmount = data.paymentStatus === "received"
+			? totalCommission
+			: Number(next.receivedAmount ?? 0);
+		next.receivedAmount = receivedAmount;
+		next.outstandingAmount = Math.max(0, Number((totalCommission - receivedAmount).toFixed(2)));
+		if (next.outstandingAmount <= 0 && totalCommission > 0) next.paymentStatus = "received";
+		else if (receivedAmount > 0) next.paymentStatus = "partially_received";
+		else next.paymentStatus = "pending_payment";
 	}
 	if (
 		next.paymentStatus === "received" &&
@@ -953,8 +1068,10 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 				? "commission-entry"
 				: approvalChanged
 					? "approval"
-				: paymentChanged
+			: paymentChanged || paymentAmountChanged
 					? "payment"
+					: reminderDateChanged || reminderNoteChanged
+						? "note"
 					: "note";
 	const auditAction = {
 		approval: "commission-approval",

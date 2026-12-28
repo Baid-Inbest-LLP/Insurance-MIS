@@ -19,7 +19,7 @@ export const AGENT_SOURCE = 'Agents';
 export const COMMISSION_STATUSES = ['received', 'pending'];
 export const COMMISSION_APPROVAL_STATUSES = ['pending_approval', 'approved', 'rejected'];
 export const COMMISSION_ENTRY_STATUSES = ['not_entered', 'entered'];
-export const COMMISSION_PAYMENT_STATUSES = ['pending_payment', 'received'];
+export const COMMISSION_PAYMENT_STATUSES = ['pending_payment', 'partially_received', 'received'];
 
 export const FREQUENCIES = ['monthly', 'quarterly', 'half-yearly', 'yearly', 'single'];
 

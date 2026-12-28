@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ROUTES } from "../../constants";
 import {
-  COMMISSION_APPROVAL_STATUSES,
   COMMISSION_PAYMENT_STATUSES,
   FREQUENCIES,
   TRANSACTION_KINDS,
@@ -120,7 +119,6 @@ export default function TransactionDetailPage() {
   }
 
   const t = transaction;
-  const approvalStatus = COMMISSION_APPROVAL_STATUSES.find((item) => item.value === t.commissionWorkflow?.approvalStatus);
   const paymentStatus = COMMISSION_PAYMENT_STATUSES.find((item) => item.value === t.commissionWorkflow?.paymentStatus);
   // New entries are loaded as the first bounded PolicyActivity page. The
   // drawer can load older pages without making this detail request unbounded.
@@ -259,12 +257,6 @@ export default function TransactionDetailPage() {
 
       {canViewCommission(user) && (
         <Section title="Commission Workflow">
-          <Detail label="Insurer Approval">
-            {approvalStatus?.label ?? "Pending insurer approval"}
-          </Detail>
-          <Detail label="Insurer Approval Reference">
-            {t.commissionWorkflow?.insurerApprovalReference}
-          </Detail>
           <Detail label="Entry Status">
             {t.commissionWorkflow?.entryStatus === "entered" ? "Entered" : "Not entered"}
           </Detail>
@@ -277,6 +269,10 @@ export default function TransactionDetailPage() {
             <>
               <Detail label="Payment Reference">{t.commissionWorkflow?.paymentReference}</Detail>
               <Detail label="Payment Received Date">{date(t.commissionWorkflow?.receivedDate)}</Detail>
+              <Detail label="Received Amount">{money(t.commissionWorkflow?.receivedAmount ?? 0)}</Detail>
+              <Detail label="Outstanding Amount">{money(t.commissionWorkflow?.outstandingAmount ?? 0)}</Detail>
+              <Detail label="Reminder Date">{date(t.commissionWorkflow?.reminderDate)}</Detail>
+              <Detail label="Reminder Note">{t.commissionWorkflow?.reminderNote}</Detail>
             </>
           )}
           <Detail label="Workflow Remarks">{t.commissionWorkflow?.remarks}</Detail>
@@ -323,6 +319,19 @@ export default function TransactionDetailPage() {
             </>
           ) : (
             <Detail label="Commission">No commission added yet</Detail>
+          )}
+          {t.commissionWorkflow?.payments?.length > 0 && (
+            <div className="col-span-full mt-2">
+              <p className="detail-label">Payment History</p>
+              <div className="mt-2 space-y-2">
+                {t.commissionWorkflow.payments.map((payment) => (
+                  <div key={payment._id ?? `${payment.paymentReference}-${payment.receivedDate}`} className="text-sm text-gray-300">
+                    {money(payment.amount)} · {date(payment.receivedDate)} · {payment.paymentReference}
+                    {payment.remarks ? ` · ${payment.remarks}` : ""}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </Section>
       )}
