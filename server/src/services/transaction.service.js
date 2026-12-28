@@ -706,13 +706,30 @@ export const deleteTransaction = async ({ id, actor, session = null }) => {
 const commissionTabQuery = (tab, reminderFrom, reminderTo) => {
 	const legacy = { commissionWorkflow: { $exists: false } };
 	if (tab === "reminder") {
-		const start = reminderFrom ? new Date(reminderFrom) : reminderTo ? new Date(reminderTo) : new Date();
-		start.setUTCHours(0, 0, 0, 0);
-		const end = reminderTo ? new Date(reminderTo) : new Date(start);
-		end.setUTCHours(0, 0, 0, 0);
-		end.setUTCDate(end.getUTCDate() + 1);
+		// With no explicit reminder range, show today's reminders. A single
+		// boundary remains open-ended instead of silently becoming one day.
+		const start = reminderFrom ? new Date(reminderFrom) : null;
+		const end = reminderTo ? new Date(reminderTo) : null;
+		const reminderDate = {};
+		if (start) {
+			start.setUTCHours(0, 0, 0, 0);
+			reminderDate.$gte = start;
+		}
+		if (end) {
+			end.setUTCHours(0, 0, 0, 0);
+			end.setUTCDate(end.getUTCDate() + 1);
+			reminderDate.$lt = end;
+		}
+		if (!start && !end) {
+			const today = new Date();
+			today.setUTCHours(0, 0, 0, 0);
+			const tomorrow = new Date(today);
+			tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+			reminderDate.$gte = today;
+			reminderDate.$lt = tomorrow;
+		}
 		return {
-			"commissionWorkflow.reminderDate": { $gte: start, $lt: end },
+			"commissionWorkflow.reminderDate": reminderDate,
 			"commissionWorkflow.entryStatus": "entered",
 			"commissionWorkflow.paymentStatus": { $ne: "received" },
 		};
@@ -722,6 +739,10 @@ const commissionTabQuery = (tab, reminderFrom, reminderTo) => {
 			$or: [
 				{ "commissionWorkflow.approvalStatus": "pending_approval" },
 				{ "commissionWorkflow.approvalStatus": "approved", "commissionWorkflow.entryStatus": "not_entered" },
+				// Entered commissions remain pending until the complete amount is
+				// received. This keeps pending and partial payments visible even
+				// when no reminder has been set.
+				{ "commissionWorkflow.entryStatus": "entered", "commissionWorkflow.paymentStatus": { $in: ["pending_payment", "partially_received"] } },
 				// Rejected is not an entered commission. It stays in this work queue so
 				// the insurer decision remains visible without inflating Entry Done.
 				{ "commissionWorkflow.approvalStatus": "rejected" },
@@ -807,8 +828,8 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 			...(baseQuery.$and ?? []),
 			commissionTabQuery(
 				queueTab,
-				reminderFrom ?? (queueTab === "reminder" ? from : undefined),
-				reminderTo ?? (queueTab === "reminder" ? to : undefined),
+				reminderFrom,
+				reminderTo,
 			),
 		],
 	});
@@ -921,6 +942,9 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 	if (!Number.isFinite(paymentAmount) || paymentAmount < 0)
 		throw ApiError.badRequest("Payment amount cannot be negative");
 	const paymentAmountChanged = paymentAmount > 0;
+	const willCompletePayment = data.paymentStatus === "received" ||
+		(paymentAmountChanged && totalCommission > 0 && paymentAmount >= Number(current.outstandingAmount ?? totalCommission));
+	const reminderWillBeCleared = willCompletePayment && Boolean(current.reminderDate || current.reminderNote);
 	const reminderDateChanged = data.reminderDate !== undefined &&
 		isoDateValue(data.reminderDate) !== isoDateValue(current.reminderDate);
 	const reminderNoteChanged = data.reminderNote !== undefined &&
@@ -974,7 +998,7 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		throw ApiError.badRequest("Enter the payment amount for a partial receipt");
 	if (!approvalChanged && !paymentChanged && !commissionAmountsChanged && !approvalReferenceChanged &&
 		!paymentReferenceChanged && !receivedDateChanged && !remarksChanged && !paymentAmountChanged &&
-		!reminderDateChanged && !reminderNoteChanged)
+		!reminderDateChanged && !reminderNoteChanged && !reminderWillBeCleared)
 		throw ApiError.badRequest("No commission workflow changes to save");
 
 	const now = new Date();
@@ -988,6 +1012,12 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		...(data.reminderDate !== undefined && { reminderDate: data.reminderDate || null }),
 		...(data.reminderNote !== undefined && { reminderNote: data.reminderNote }),
 	};
+	if (willCompletePayment) {
+		// A fully received commission no longer needs a reminder. Clearing it
+		// prevents stale reminders from resurfacing after later corrections.
+		next.reminderDate = null;
+		next.reminderNote = "";
+	}
 	if (approvalStatus === "approved" && approvalChanged) next.approvalDate = now;
 	if (approvalStatus === "rejected") {
 		next.entryStatus = "not_entered";

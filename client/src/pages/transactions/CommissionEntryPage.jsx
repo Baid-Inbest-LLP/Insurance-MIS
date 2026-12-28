@@ -495,6 +495,7 @@ export default function CommissionEntryPage() {
       setIsExporting(true);
       const response = await transactionsApi.exportCommissionEntries({
         tab,
+        ...(urlSearch && { search: urlSearch }),
         ...(approvalStatus && { approvalStatus }),
         ...(commissionStatus && { commissionStatus }),
         ...(tab === "reminder" && reminderFrom && { reminderFrom }),
@@ -788,26 +789,24 @@ export default function CommissionEntryPage() {
             />
           </div>
         )}
-        {tab !== "pending-entry" && (
-          <select
-            className="input-field w-full sm:w-44"
-            value={commissionStatus}
-            onChange={(event) =>
-              updateQueueParams({
-                commissionStatus: event.target.value,
-                page: "",
-              })
-            }
-            aria-label="Commission Status"
-          >
-            <option value="">All commission statuses</option>
-            {COMMISSION_PAYMENT_STATUSES.map((status) => (
-              <option key={status.value} value={status.value}>
-                {status.label}
-              </option>
-            ))}
-          </select>
-        )}
+        <select
+          className="input-field w-full sm:w-44"
+          value={commissionStatus}
+          onChange={(event) =>
+            updateQueueParams({
+              commissionStatus: event.target.value,
+              page: "",
+            })
+          }
+          aria-label="Commission Status"
+        >
+          <option value="">All commission statuses</option>
+          {COMMISSION_PAYMENT_STATUSES.map((status) => (
+            <option key={status.value} value={status.value}>
+              {status.label}
+            </option>
+          ))}
+        </select>
         {hasActiveFilters && (
           <button
             type="button"
