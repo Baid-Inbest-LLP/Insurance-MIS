@@ -558,7 +558,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               register={register}
             />
             <TextField
-              label="Insurer Address"
+              label="Insurer Location"
               name="insurerAddress"
               required
               maxLength={250}
@@ -593,7 +593,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
             )}
             {!isGi && (
               <MasterSelect
-                label="Type of Policy"
+              label="Policy Type"
                 name="policyType"
                 items={masters.policyType}
                 error={errors.policyType}

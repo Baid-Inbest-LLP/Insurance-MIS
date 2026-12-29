@@ -56,7 +56,6 @@ function WorkflowModal({ transaction, onClose }) {
   const initialPaymentAmount = Number(
     latestPayment?.amount ?? workflow.receivedAmount ?? 0,
   );
-  const [editingCommission, setEditingCommission] = useState(false);
   const [values, setValues] = useState(() => ({
     insurerApprovalReference: workflow.insurerApprovalReference ?? "",
     paymentReference: workflow.paymentReference ?? "",
@@ -139,7 +138,7 @@ function WorkflowModal({ transaction, onClose }) {
       reminderNote: values.reminderNote,
     };
     if (approvalStatus === "approved") {
-      if ((!entered || editingCommission) && commissionStarted) {
+      if (commissionStarted) {
         data.commission = isGi
           ? {
               odCommission: amount(values.odCommission),
@@ -229,19 +228,7 @@ function WorkflowModal({ transaction, onClose }) {
       <div className="space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         </div>
-        {approvalStatus === "approved" &&
-          entered &&
-          canCorrect &&
-          !editingCommission && (
-            <button
-              type="button"
-              className="btn-secondary text-sm"
-              onClick={() => setEditingCommission(true)}
-            >
-              Correct commission amount
-            </button>
-          )}
-        {approvalStatus === "approved" && (!entered || editingCommission) && (
+        {approvalStatus === "approved" && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {amountFields.map(([name, label]) => (
               <FormField
@@ -258,7 +245,10 @@ function WorkflowModal({ transaction, onClose }) {
                   type="number"
                   min="0"
                   step="0.01"
-                  readOnly={name === "totalCommission"}
+                  readOnly={
+                    name === "totalCommission" ||
+                    (entered && !canCorrect)
+                  }
                   value={values[name]}
                   onChange={(event) => set(name, event.target.value)}
                 />
@@ -608,7 +598,7 @@ export default function CommissionEntryPage() {
       },
       {
         key: "policyType",
-        header: "Type of Insurance",
+        header: "Policy Type",
         width: "13rem",
         render: (row) => row.policyType?.name ?? "-",
       },

@@ -210,7 +210,7 @@ export default function TransactionListPage() {
     },
     {
       key: "policyType",
-      header: "Type of Insurance",
+        header: "Policy Type",
       align: "center",
       render: (t) => t.policyType?.name ?? "-",
     },
