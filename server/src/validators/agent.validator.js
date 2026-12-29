@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { objectId } from './common.validator.js';
 
+const emptyToUndefined = (value) => value === '' || value === null ? undefined : value;
+
 const agentNameSchema = z
   .string({ required_error: 'Name is required', invalid_type_error: 'Name must be a string' })
   .trim()
@@ -19,15 +21,15 @@ const bqpSchema = z
   .trim()
   .min(1, 'BQP is required')
   .max(120, 'BQP must not exceed 120 characters');
-const optionalBqpId = objectId('BQP').optional();
-const optionalBqpDepartmentId = objectId('BQP department').optional();
+const optionalBqpId = z.preprocess(emptyToUndefined, objectId('BQP').optional());
+const optionalBqpDepartmentId = z.preprocess(emptyToUndefined, objectId('BQP department').optional());
 
 export const createAgentSchema = z
-  .object({ name: agentNameSchema, type: agentTypeSchema.optional(), reference: z.string().trim().max(200).optional(), bqp: bqpSchema.optional(), bqpId: optionalBqpId, bqpDepartmentId: optionalBqpDepartmentId, isActive: isActiveSchema.optional() })
+  .object({ name: agentNameSchema, type: agentTypeSchema.optional(), reference: z.string().trim().max(200).optional(), bqp: bqpSchema.optional(), bqpId: optionalBqpId, bqpDepartmentId: optionalBqpDepartmentId, clearBqp: z.boolean().optional(), isActive: isActiveSchema.optional() })
   .strict();
 
 export const updateAgentSchema = z
-  .object({ name: agentNameSchema.optional(), type: agentTypeSchema.optional(), reference: z.string().trim().max(200).optional(), bqp: bqpSchema.optional(), bqpId: optionalBqpId, bqpDepartmentId: optionalBqpDepartmentId, isActive: isActiveSchema.optional() })
+  .object({ name: agentNameSchema.optional(), type: agentTypeSchema.optional(), reference: z.string().trim().max(200).optional(), bqp: bqpSchema.optional(), bqpId: optionalBqpId, bqpDepartmentId: optionalBqpDepartmentId, clearBqp: z.boolean().optional(), isActive: isActiveSchema.optional() })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
     message: 'Provide a name or active status to update',

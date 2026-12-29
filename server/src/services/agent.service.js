@@ -30,9 +30,9 @@ export const listAgents = ({ includeInactive = false }) =>
 		.lean();
 
 // Returns the new agent so a form can select it straight away.
-export const createAgent = async ({ name, type = "agent", reference, bqp, bqpId, bqpDepartmentId, isActive }) => {
+export const createAgent = async ({ name, type = "agent", reference, bqp, bqpId, bqpDepartmentId, clearBqp, isActive }) => {
 	try {
-		const resolvedBqp = await resolveBqp({ bqpId, bqpDepartmentId });
+		const resolvedBqp = clearBqp ? null : await resolveBqp({ bqpId, bqpDepartmentId });
 		const agent = await Agent.create({ name, type, reference, ...(resolvedBqp ?? { bqp }), isActive });
 		return { _id: agent._id, name: agent.name, type: agent.type, reference: agent.reference, bqp: agent.bqp, bqpId: agent.bqpId, bqpDepartmentId: agent.bqpDepartmentId };
 	} catch (error) {
@@ -41,14 +41,18 @@ export const createAgent = async ({ name, type = "agent", reference, bqp, bqpId,
 };
 
 // Updates an agent's name or active status.
-export const updateAgent = async ({ id, name, type, reference, bqp, bqpId, bqpDepartmentId, isActive }) => {
+export const updateAgent = async ({ id, name, type, reference, bqp, bqpId, bqpDepartmentId, clearBqp, isActive }) => {
 	const agent = await findLiveAgent(id);
 	if (name !== undefined) agent.name = name;
 	if (type !== undefined) agent.type = type;
 	if (reference !== undefined) agent.reference = reference;
 	if (bqp !== undefined) agent.bqp = bqp;
-	const resolvedBqp = await resolveBqp({ bqpId, bqpDepartmentId });
-	if (resolvedBqp) Object.assign(agent, resolvedBqp);
+	const resolvedBqp = clearBqp ? null : await resolveBqp({ bqpId, bqpDepartmentId });
+	if (clearBqp) {
+		agent.bqp = undefined;
+		agent.bqpId = null;
+		agent.bqpDepartmentId = null;
+	} else if (resolvedBqp) Object.assign(agent, resolvedBqp);
 	if (isActive !== undefined) agent.isActive = isActive;
 
 	try {

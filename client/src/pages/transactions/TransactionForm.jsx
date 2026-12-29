@@ -199,6 +199,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
     control,
     setValue,
     getValues,
+    clearErrors,
     setError,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -279,10 +280,34 @@ export default function TransactionForm({ transaction, draft, onClose }) {
 
   // Admins and HODs can add an agent that is not in the list yet; others pick from what exists.
   const canAddAgent = AGENT_CREATE_ROLES.includes(user?.role);
+  const selectedPersonType = values.source === SALES_SOURCE ? "sales" : "agent";
+  const personOptions = (options?.agents ?? []).filter(
+    (item) =>
+      (item.type ?? "agent") === selectedPersonType &&
+      String(item.bqpId ?? "") === String(values.bqp ?? ""),
+  );
+  // Do not carry a saved Agent into the Sales Person selector (or vice versa)
+  // when a record has inconsistent legacy source data.
+  const currentPerson =
+    transaction?.agent &&
+    (transaction.agent.type ?? "agent") === selectedPersonType &&
+    String(transaction.agent.bqpId ?? "") === String(values.bqp ?? "")
+      ? transaction.agent
+      : undefined;
+  useEffect(() => {
+    // The Agent/Sales Person Controller is remounted when Source changes.
+    // Clear its previous validation message after the new field is mounted.
+    clearErrors("agent");
+  }, [values.source, clearErrors]);
   const addAgent = async (name) => {
     try {
       const type = values.source === SALES_SOURCE ? "sales" : "agent";
-      const agent = await createAgent.mutateAsync({ name, type });
+      const agent = await createAgent.mutateAsync({
+        name,
+        type,
+        bqpId: values.bqp,
+        bqpDepartmentId: department,
+      });
       notifications.show({
         message: type === "sales" ? "Sales Person added" : "Agent added",
         color: "green",
@@ -622,12 +647,25 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               maxLength={100}
               {...sharedProps}
             />
+            <MasterSelect
+              label="BQP"
+              name="bqp"
+              items={masters.bqp}
+              error={errors.bqp}
+              current={transaction?.bqp}
+              disabled={noDepartment}
+              required={PERSON_SOURCES.includes(values.source)}
+              register={register}
+            />
             <FormField label="Source" required error={errors.source}>
               <select
                 className="input-field"
                 {...sourceField}
                 onChange={(event) => {
-                  if (getValues("source") !== event.target.value) setValue("agent", "");
+                  if (getValues("source") !== event.target.value) {
+                    setValue("agent", "", { shouldDirty: true, shouldValidate: true });
+                    clearErrors("agent");
+                  }
                   sourceField.onChange(event);
                 }}
               >
@@ -641,27 +679,18 @@ export default function TransactionForm({ transaction, draft, onClose }) {
             </FormField>
             {PERSON_SOURCES.includes(values.source) && (
               <SearchableSelect
+                key={`${values.source}-${values.bqp || "none"}`}
                 label={values.source === SALES_SOURCE ? "Sales Person" : "Agent"}
                 name="agent"
                 control={control}
-                items={(options?.agents ?? []).filter((item) =>
-                  (item.type ?? "agent") === (values.source === SALES_SOURCE ? "sales" : "agent"),
-                )}
-                current={transaction?.agent}
+                items={personOptions}
+                current={currentPerson}
                 required
+                disabled={!values.bqp}
+                onValueChange={() => clearErrors("agent")}
                 onCreate={canAddAgent ? addAgent : undefined}
               />
             )}
-            <MasterSelect
-              label="BQP"
-              name="bqp"
-              items={masters.bqp}
-              error={errors.bqp}
-              current={transaction?.bqp}
-              disabled={noDepartment}
-              required={false}
-              register={register}
-            />
             <TextField
               label="Reference"
               name="reference"

@@ -103,11 +103,14 @@ export default function AgentListPage({ recordType = "agent" }) {
 			return;
 		}
 		try {
-			if (isNew) await createAgent.mutateAsync({ name: data.name, type: recordType, reference: data.reference, bqpId: data.bqpId, bqpDepartmentId: data.bqpDepartmentId });
+			const bqpData = data.bqpId && data.bqpDepartmentId
+				? { bqpId: data.bqpId, bqpDepartmentId: data.bqpDepartmentId, clearBqp: false }
+				: { clearBqp: true };
+			if (isNew) await createAgent.mutateAsync({ name: data.name, type: recordType, reference: data.reference, ...bqpData });
 			else
 				await updateAgent.mutateAsync({
 					id: editing._id,
-					data: { name: data.name, type: recordType, reference: data.reference, bqpId: data.bqpId, bqpDepartmentId: data.bqpDepartmentId, isActive: Boolean(data.isActive) },
+					data: { name: data.name, type: recordType, reference: data.reference, ...bqpData, isActive: Boolean(data.isActive) },
 				});
 			notifications.show({
 				message: isNew ? `${isSales ? "Sales person" : "Agent"} added` : "Record updated",
@@ -279,7 +282,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 				<FormField label="Name" error={errors.name}>
 					<input
 						className="input-field"
-						placeholder="Enter agent name"
+						placeholder={`Enter ${isSales ? "sales person" : "agent"} name`}
 						{...register("name", {
 							required: "Name is required",
 							maxLength: {
@@ -302,7 +305,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 					<select
 						className="input-field"
 						value={selectedBqpId && selectedBqpDepartmentId ? `${selectedBqpDepartmentId}|${selectedBqpId}` : ""}
-						{...register("bqpId", { required: "BQP is required" })}
+						{...register("bqpId")}
 						onChange={(event) => {
 							const [departmentId, bqpId] = event.target.value.split("|");
 							setValue("bqpId", bqpId || "", { shouldDirty: true, shouldValidate: true });

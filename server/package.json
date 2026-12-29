@@ -12,6 +12,7 @@
     "migrate:agent-types": "node src/scripts/migrateAgentTypes.js",
     "migrate:agent-name-type-index": "node src/scripts/migrateAgentNameTypeIndex.js",
     "migrate:agent-bqp-links": "node src/scripts/migrateAgentBqpLinks.js",
+    "migrate:allow-duplicate-policy-numbers": "node src/scripts/migrateAllowDuplicatePolicyNumbers.js",
     "migrate:hod-commission-access": "node src/scripts/migrateHodCommissionAccess.js"
   },
   "dependencies": {

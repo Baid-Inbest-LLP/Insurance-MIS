@@ -7,7 +7,7 @@ import FormField from './FormField';
 // A field you can type into to find an option. `items` are { _id, name }; the form stores the chosen _id.
 // `current` keeps a saved option listed even if it left `items`. With `onCreate`, a name with no match can be added:
 // it gets the typed name and resolves to the new { _id, name }, or to nothing when it failed.
-export default function SearchableSelect({ label, name, control, items = [], current, required = false, onCreate }) {
+export default function SearchableSelect({ label, name, control, items = [], current, required = false, onCreate, onValueChange, disabled = false }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -33,6 +33,7 @@ export default function SearchableSelect({ label, name, control, items = [], cur
 
     setAdded((list) => [...list, item]);
     field.onChange(item._id);
+    onValueChange?.(item._id);
     setSearch(item.name);
     setOpen(false);
   };
@@ -41,22 +42,36 @@ export default function SearchableSelect({ label, name, control, items = [], cur
     <Controller
       name={name}
       control={control}
+      shouldUnregister
       rules={{ required: required && `${label} is required` }}
       render={({ field, fieldState }) => (
-        <FormField label={label} required={required} error={fieldState.error}>
+        <FormField
+          label={label}
+          required={required}
+          error={
+            fieldState.error && required
+              ? { ...fieldState.error, message: `${label} is required` }
+              : fieldState.error
+          }
+        >
           <Select
             data={data}
             value={field.value || null}
-            onChange={(value) => field.onChange(value ?? '')}
+            onChange={(value) => {
+              const nextValue = value ?? '';
+              field.onChange(nextValue);
+              onValueChange?.(nextValue);
+            }}
             onBlur={field.onBlur}
             searchValue={search}
             onSearchChange={setSearch}
             dropdownOpened={open}
-            onDropdownOpen={() => setOpen(true)}
+            onDropdownOpen={() => !disabled && setOpen(true)}
             onDropdownClose={() => setOpen(false)}
-            placeholder={`Search ${noun}`}
+            disabled={disabled}
+            placeholder={disabled ? "Select BQP first" : `Search ${noun}`}
             nothingFoundMessage={
-              onCreate && typed ? (
+              !disabled && onCreate && typed ? (
                 <Button variant="light" size="xs" fullWidth leftSection={<IconPlus size={14} />} loading={creating} onClick={() => create(field)}>
                   {`Add ${noun} "${typed}"`}
                 </Button>

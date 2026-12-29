@@ -151,11 +151,9 @@ const transactionSchema = new mongoose.Schema(
   { timestamps: true, strict: 'throw', discriminatorKey: 'kind' },
 );
 
-// Unique per insurer, policy number and date; soft-deleted records are excluded.
-transactionSchema.index(
-  { insurer: 1, policyNo: 1, policyDate: 1 },
-  { unique: true, partialFilterExpression: { deletedAt: { $type: 'null' } } },
-);
+// Policy numbers are not globally unique: renewals, endorsements, and imported
+// records may legitimately reuse the same number. Keep search/filter indexes
+// below, but do not reject a save because another policy has the same number.
 transactionSchema.index({ department: 1, policyDate: -1 });
 transactionSchema.index({ insurer: 1, policyDate: -1 });
 transactionSchema.index({ lob: 1, policyDate: -1 });
