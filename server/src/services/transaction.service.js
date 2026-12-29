@@ -846,7 +846,15 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 	const queueQuery = (queueTab) => {
 		const conditions = [
 			...(baseQuery.$and ?? []),
-			commissionTabQuery(queueTab, reminderFrom, reminderTo),
+			// The commission page always exposes the shared visible date range. For
+			// reminders, use it when no dedicated reminder range was supplied so the
+			// list and its date filter stay in sync instead of silently showing today
+			// only.
+			commissionTabQuery(
+				queueTab,
+				queueTab === "reminder" ? (reminderFrom ?? from) : reminderFrom,
+				queueTab === "reminder" ? (reminderTo ?? to) : reminderTo,
+			),
 		];
 		// Reminder tabs have their own date range. Do not also constrain them by
 		// the policy start-date range used by the pending/received queues.

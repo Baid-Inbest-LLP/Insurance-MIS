@@ -383,6 +383,16 @@
     @apply px-4 py-3 text-gray-700;
   }
 
+  /* Keep list values easy to scan from a consistent left edge. Action columns
+   * remain centered so their controls stay visually grouped. */
+  .table-wrapper tbody td {
+    text-align: left !important;
+  }
+
+  .table-wrapper tbody td.data-table-sticky-right {
+    text-align: center !important;
+  }
+
   /* Commission employees need a denser dashboard because every panel carries
    * a commission-focused metric. Keep the charts proportional while reducing
    * the unused card padding around them. */
