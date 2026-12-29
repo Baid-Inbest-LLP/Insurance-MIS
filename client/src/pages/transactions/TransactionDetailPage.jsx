@@ -249,7 +249,7 @@ export default function TransactionDetailPage() {
         )}
         <Detail label="Net Premium">{money(t.netPremium)}</Detail>
         <Detail label="Add On">{money(t.addOn ?? 0)}</Detail>
-        <Detail label="GST (%)">{money(t.gst)}</Detail>
+        <Detail label="GST">{money(t.gst)}</Detail>
         <Detail label="Gross Premium">{money(t.premium)}</Detail>
       </Section>
 

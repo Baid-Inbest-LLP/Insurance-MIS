@@ -265,7 +265,7 @@ export default function TransactionListPage() {
     },
     {
       key: "gst",
-      header: "GST (%)",
+      header: "GST",
       align: "right",
       render: (t) => formatCurrency(t.gst),
     },

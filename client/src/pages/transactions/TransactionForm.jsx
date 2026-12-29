@@ -281,8 +281,12 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   const canAddAgent = AGENT_CREATE_ROLES.includes(user?.role);
   const addAgent = async (name) => {
     try {
-      const agent = await createAgent.mutateAsync({ name });
-      notifications.show({ message: "Agent added", color: "green" });
+      const type = values.source === SALES_SOURCE ? "sales" : "agent";
+      const agent = await createAgent.mutateAsync({ name, type });
+      notifications.show({
+        message: type === "sales" ? "Sales Person added" : "Agent added",
+        color: "green",
+      });
       return agent;
     } catch (err) {
       notifications.show({
@@ -863,7 +867,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               required={false}
               {...sharedProps}
             />
-            <AmountField label="GST (%)" name="gst" {...sharedProps} />
+            <AmountField label="GST" name="gst" {...sharedProps} />
             <AmountField
               label="Gross Premium"
               name="premium"

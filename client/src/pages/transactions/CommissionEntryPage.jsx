@@ -663,7 +663,7 @@ export default function CommissionEntryPage() {
       },
       {
         key: "gst",
-        header: "GST (%)",
+        header: "GST",
         width: "9rem",
         align: "right",
         render: (row) => formatCurrency(row.gst),

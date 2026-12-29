@@ -81,7 +81,7 @@ const AUDIT_FIELD_LABELS = {
 	insurerAddress: "Insurer address", officeCode: "Office code", branch: "Branch",
 	insurer: "Insurer", businessType: "Business type", lob: "LOB", policyType: "Type of policy", productType: "Product type",
 	groupName: "Group name", bqp: "BQP", agent: "Agent", source: "Source", reference: "Reference", fileName: "File name", folderName: "Folder name",
-	netPremium: "Net premium", addOn: "Add On", gst: "GST (%)", premium: "Gross premium", odPremium: "OD premium",
+	netPremium: "Net premium", addOn: "Add On", gst: "GST", premium: "Gross premium", odPremium: "OD premium",
 	thirdPartyCover: "Third-party cover", agentStampDuty: "Agent stamp duty",
 	policyPeriodFrom: "Policy period from", policyPeriodTo: "Policy period to",
 	clientGst: "Client GST", vehicleNo: "Vehicle number", maker: "Maker", model: "Model",
