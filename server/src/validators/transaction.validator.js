@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  AGENT_SOURCE,
+  PERSON_SOURCES,
   COMMISSION_APPROVAL_STATUSES,
   COMMISSION_PAYMENT_STATUSES,
   COMMISSION_STATUSES,
@@ -203,8 +203,8 @@ const validateTransaction = (transaction, ctx) => {
       addIssue('premium', 'Gross premium must equal net premium + Add On + GST');
     }
 
-    if (transaction.source === AGENT_SOURCE && !transaction.agent) {
-      addIssue('agent', `Agent is required when the source is ${AGENT_SOURCE}`);
+    if (PERSON_SOURCES.includes(transaction.source) && !transaction.agent) {
+      addIssue('agent', `A person is required when the source is ${transaction.source}`);
     }
   };
 
@@ -215,7 +215,7 @@ export const transactionBodySchema = z
   })
   .superRefine(validateTransaction)
   .transform((transaction) =>
-    transaction.source === AGENT_SOURCE ? transaction : { ...transaction, agent: undefined },
+    PERSON_SOURCES.includes(transaction.source) ? transaction : { ...transaction, agent: undefined },
   );
 
 // Financial corrections are intentionally separate from routine policy edits.
@@ -235,7 +235,7 @@ export const commissionCorrectionBodySchema = z
   ])
   .superRefine(validateTransaction)
   .transform((transaction) =>
-    transaction.source === AGENT_SOURCE ? transaction : { ...transaction, agent: undefined },
+    PERSON_SOURCES.includes(transaction.source) ? transaction : { ...transaction, agent: undefined },
   );
 
 // `kind` picks the GI or LI reading; `department` is the transaction's department.

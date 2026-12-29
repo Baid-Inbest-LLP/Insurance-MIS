@@ -167,7 +167,7 @@ const policyActivityQuery = (transactionId, actor, { before, beforeId } = {}) =>
 
 // The table only shows these fields; the full record comes from the details endpoint.
 const LIST_FIELDS =
-	"kind department branch policyDate policyPeriodFrom policyPeriodTo commencementDate officeCode policyNo clientName insurer businessType lob policyType groupName bqp source reference agent netPremium addOn gst premium createdBy";
+	"kind department branch policyDate policyPeriodFrom policyPeriodTo commencementDate policyTermYears officeCode policyNo clientName insurer businessType lob policyType groupName bqp source reference agent netPremium addOn gst premium createdBy";
 const COMMISSION_LIST_FIELDS = `${LIST_FIELDS} commission commissionWorkflow`;
 const COMMISSION_LIST_PROJECTION = {
 	kind: 1,
@@ -177,6 +177,7 @@ const COMMISSION_LIST_PROJECTION = {
 	policyPeriodFrom: 1,
 	policyPeriodTo: 1,
 	commencementDate: 1,
+	policyTermYears: 1,
 	officeCode: 1,
 	policyNo: 1,
 	clientName: 1,
@@ -202,6 +203,13 @@ const LIST_POPULATE = [
 	{ path: "agent", select: "name type reference bqp" },
 	{ path: "createdBy", select: "name" },
 ];
+
+const lifePolicyEndDate = (commencementDate, policyTermYears) => {
+	if (!commencementDate || !Number.isInteger(Number(policyTermYears))) return null;
+	const end = new Date(commencementDate);
+	end.setUTCFullYear(end.getUTCFullYear() + Number(policyTermYears));
+	return end;
+};
 
 const hasDepartment = (actor, departmentId) =>
 	actor.departments.some((id) => id.equals(departmentId));
@@ -447,6 +455,9 @@ const toListItem = ({ branch, createdBy, commission, commissionWorkflow, ...tran
 		branch: branch
 			? { _id: branch._id, code: branch.label }
 			: { _id: null, code: "Archived branch" },
+		policyEndDate: transaction.kind === TRANSACTION_KINDS.LI
+			? lifePolicyEndDate(transaction.commencementDate, transaction.policyTermYears)
+			: transaction.policyPeriodTo,
 		insurer: masterItem(transaction, "insurer", names, transaction.department),
 		businessType: masterItem(transaction, "businessType", names, transaction.department),
 		lob: masterItem(transaction, "lob", names, transaction.department),
@@ -505,8 +516,15 @@ export const listTransactions = async ({ actor, filters, exportAll = false }) =>
 			$options: "i",
 		};
 	}
-	if (from || endExclusive)
-		query.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
+	if (from || endExclusive) {
+		const policyStartRange = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
+		const dateCondition = kind === TRANSACTION_KINDS.GI
+			? { policyPeriodFrom: policyStartRange }
+			: kind === TRANSACTION_KINDS.LI
+				? { commencementDate: policyStartRange }
+				: { $or: [{ policyPeriodFrom: policyStartRange }, { commencementDate: policyStartRange }] };
+		query.$and = [...(query.$and ?? []), dateCondition];
+	}
 	if (search) {
 		const searchQuery = buildPolicySearchQuery(search);
 		if (searchQuery) Object.assign(query, searchQuery);
@@ -818,23 +836,30 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 			$options: "i",
 		};
 	}
-	if (from || endExclusive)
-		baseQuery.policyDate = { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) };
+	const policyStartRange = from || endExclusive
+		? { ...(from && { $gte: from }), ...(endExclusive && { $lt: endExclusive }) }
+		: null;
 	if (search) {
 		const searchQuery = buildPolicySearchQuery(search);
 		if (searchQuery) appendAnd(searchQuery);
 	}
-	const queueQuery = (queueTab) => ({
-		...baseQuery,
-		$and: [
+	const queueQuery = (queueTab) => {
+		const conditions = [
 			...(baseQuery.$and ?? []),
-			commissionTabQuery(
-				queueTab,
-				reminderFrom,
-				reminderTo,
-			),
-		],
-	});
+			commissionTabQuery(queueTab, reminderFrom, reminderTo),
+		];
+		// Reminder tabs have their own date range. Do not also constrain them by
+		// the policy start-date range used by the pending/received queues.
+		if (policyStartRange && queueTab !== "reminder") {
+			const dateCondition = kind === TRANSACTION_KINDS.GI
+				? { policyPeriodFrom: policyStartRange }
+				: kind === TRANSACTION_KINDS.LI
+					? { commencementDate: policyStartRange }
+					: { $or: [{ policyPeriodFrom: policyStartRange }, { commencementDate: policyStartRange }] };
+			conditions.push(dateCondition);
+		}
+		return { ...baseQuery, $and: conditions };
+	};
 	const query = queueQuery(activeTab);
 	const [total, pendingCount, receivedCount, reminderCount, transactions] = await Promise.all([
 		Transaction.countDocuments(query),

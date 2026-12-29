@@ -13,8 +13,10 @@ export const SOURCES = [
   'Others',
 ];
 
-// Entries from this source need an agent; for any other source there is no agent.
+// Agent and Sales sources both select a person from the shared Agent collection.
 export const AGENT_SOURCE = 'Agents';
+export const SALES_SOURCE = 'Sales';
+export const PERSON_SOURCES = [AGENT_SOURCE, SALES_SOURCE];
 
 export const FREQUENCIES = [
   { value: 'monthly', label: 'Monthly' },

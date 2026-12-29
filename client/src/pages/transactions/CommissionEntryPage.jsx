@@ -568,7 +568,7 @@ export default function CommissionEntryPage() {
         key: "policyPeriodTo",
         header: "Policy End Date",
         width: "11rem",
-        render: (row) => formatDate(row.kind === "li" ? null : row.policyPeriodTo),
+        render: (row) => formatDate(row.policyEndDate),
       },
       {
         key: "source",
@@ -652,11 +652,31 @@ export default function CommissionEntryPage() {
         render: (row) => row.officeCode ?? "-",
       },
       {
+        key: "branch",
+        header: "Branch",
+        width: "11rem",
+        render: (row) => row.branch?.code ?? "-",
+      },
+      {
+        key: "netPremium",
+        header: "Net Premium",
+        width: "10rem",
+        align: "right",
+        render: (row) => formatCurrency(row.netPremium),
+      },
+      {
         key: "addOn",
         header: "Add On",
         width: "9rem",
         align: "right",
         render: (row) => formatCurrency(row.addOn ?? 0),
+      },
+      {
+        key: "gst",
+        header: "GST (%)",
+        width: "9rem",
+        align: "right",
+        render: (row) => formatCurrency(row.gst),
       },
       {
         key: "premium",

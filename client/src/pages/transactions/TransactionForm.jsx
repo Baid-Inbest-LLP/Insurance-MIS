@@ -14,7 +14,8 @@ import {
   useCorrectPolicyAndCommission,
 } from "../../hooks/useTransactions";
 import {
-  AGENT_SOURCE,
+  PERSON_SOURCES,
+  SALES_SOURCE,
   COMMISSION_STATUSES,
   FREQUENCIES,
   KIND_LABELS,
@@ -230,6 +231,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   const isGi = kind === TRANSACTION_KINDS.GI;
   const sharedProps = { register, errors };
   const noDepartment = !department;
+  const sourceField = register("source", { required: "Source is required" });
 
   // Closing a new or resumed form that has typed input asks to save it; calculated totals are ignored.
   const [askClose, setAskClose] = useState(false);
@@ -619,7 +621,11 @@ export default function TransactionForm({ transaction, draft, onClose }) {
             <FormField label="Source" required error={errors.source}>
               <select
                 className="input-field"
-                {...register("source", { required: "Source is required" })}
+                {...sourceField}
+                onChange={(event) => {
+                  if (getValues("source") !== event.target.value) setValue("agent", "");
+                  sourceField.onChange(event);
+                }}
               >
                 <option value="">Select source</option>
                 {SOURCES.map((source) => (
@@ -629,12 +635,14 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                 ))}
               </select>
             </FormField>
-            {values.source === AGENT_SOURCE && (
+            {PERSON_SOURCES.includes(values.source) && (
               <SearchableSelect
-                label="Agent"
+                label={values.source === SALES_SOURCE ? "Sales Person" : "Agent"}
                 name="agent"
                 control={control}
-                items={options?.agents}
+                items={(options?.agents ?? []).filter((item) =>
+                  (item.type ?? "agent") === (values.source === SALES_SOURCE ? "sales" : "agent"),
+                )}
                 current={transaction?.agent}
                 required
                 onCreate={canAddAgent ? addAgent : undefined}

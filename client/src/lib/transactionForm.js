@@ -1,4 +1,4 @@
-import { AGENT_SOURCE, TRANSACTION_KINDS } from '../constants/transactions';
+import { PERSON_SOURCES, TRANSACTION_KINDS } from '../constants/transactions';
 
 const DATE_FIELDS = new Set([
   'policyDate',
@@ -172,7 +172,7 @@ export const buildTransactionPayload = (values, { withCommission = false } = {})
     groupName: values.groupName,
     bqp: values.bqp,
     productType: values.productType,
-    agent: values.source === AGENT_SOURCE ? values.agent : '',
+    agent: PERSON_SOURCES.includes(values.source) ? values.agent : '',
     source: values.source,
     reference: values.reference,
     netPremium: amount(values.netPremium),

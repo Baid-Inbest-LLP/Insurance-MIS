@@ -180,7 +180,7 @@ export default function TransactionListPage() {
       key: "policyPeriodTo",
       header: "Policy End Date",
       align: "center",
-      render: (t) => formatDate(t.kind === "li" ? null : t.policyPeriodTo),
+      render: (t) => formatDate(t.policyEndDate),
     },
     { key: "source", header: "Source", align: "center" },
     {
