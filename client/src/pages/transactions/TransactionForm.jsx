@@ -200,7 +200,6 @@ export default function TransactionForm({ transaction, draft, onClose }) {
     setValue,
     getValues,
     clearErrors,
-    trigger,
     setError,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -289,17 +288,24 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   // Admins and HODs can add an agent that is not in the list yet; others pick from what exists.
   const canAddAgent = AGENT_CREATE_ROLES.includes(user?.role);
   const selectedPersonType = values.source === SALES_SOURCE ? "sales" : "agent";
+  const savedPersonId = transaction?.agent?._id;
   const personOptions = (options?.agents ?? []).filter(
     (item) =>
       (item.type ?? "agent") === selectedPersonType &&
-      (!values.bqp || String(item.bqpId ?? "") === String(values.bqp)),
+      (!values.bqp ||
+        String(item.bqpId ?? "") === String(values.bqp) ||
+        (savedPersonId &&
+          String(item._id) === String(savedPersonId) &&
+          !transaction?.agent?.bqpId)),
   );
-  // Do not carry a saved Agent into the Sales Person selector (or vice versa)
-  // when a record has inconsistent legacy source data.
+  // Keep a saved legacy person selectable when it has no BQP link. This allows
+  // old policies to be edited without forcing the user to reselect the person.
   const currentPerson =
     transaction?.agent &&
     (transaction.agent.type ?? "agent") === selectedPersonType &&
-    (!values.bqp || String(transaction.agent.bqpId ?? "") === String(values.bqp))
+    (!values.bqp ||
+      String(transaction.agent.bqpId ?? "") === String(values.bqp) ||
+      !transaction.agent.bqpId)
       ? transaction.agent
       : undefined;
   useEffect(() => {
@@ -313,8 +319,10 @@ export default function TransactionForm({ transaction, draft, onClose }) {
       const agent = await createAgent.mutateAsync({
         name,
         type,
-        bqpId: values.bqp,
-        bqpDepartmentId: department,
+        ...(values.bqp && {
+          bqpId: values.bqp,
+          bqpDepartmentId: department,
+        }),
       });
       notifications.show({
         message: type === "sales" ? "Sales Person added" : "Agent added",
@@ -697,7 +705,6 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                 disabled={false}
                 onValueChange={() => {
                   clearErrors("agent");
-                  void trigger("agent");
                 }}
                 onCreate={canAddAgent ? addAgent : undefined}
               />

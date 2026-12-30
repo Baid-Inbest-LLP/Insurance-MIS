@@ -142,7 +142,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 		<div>
 			<ControlCenterToolbar
 				title={isSales ? "Sales Persons" : "Agents"}
-				subtitle={`Shared by all departments · ${visibleAgents.length} ${isSales ? "sales person" : "agent"}${visibleAgents.length !== 1 ? "s" : ""}`}
+				subtitle={`Shared by all departments - ${visibleAgents.length} ${isSales ? "sales person" : "agent"}${visibleAgents.length !== 1 ? "s" : ""}`}
 				search={search}
 				onSearchChange={setSearch}
 				searchPlaceholder={`Search ${isSales ? "sales persons" : "agents"}...`}
@@ -158,7 +158,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 						filename={`${recordType}-template.xlsx`}
 						sheetName={isSales ? "Sales Persons" : "Agents"}
 						columns={AGENT_IMPORT_COLUMNS}
-						requiredKeys={["name", "bqp"]}
+						requiredKeys={["name"]}
 						previewImport={(file, params) => masterApi.previewImport("agents", file, params)}
 						confirmImport={(data) => masterApi.confirmImport("agents", data)}
 						importParams={{ type: recordType }}

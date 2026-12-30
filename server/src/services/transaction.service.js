@@ -973,9 +973,18 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 	const totalCommission = transaction.kind === TRANSACTION_KINDS.GI
 		? Number((data.commission ?? transaction.commission)?.totalCommission ?? 0)
 		: Number((data.commission ?? transaction.commission)?.amount ?? 0);
-	const paymentAmount = data.paymentAmount === undefined ? 0 : Number(data.paymentAmount);
-	if (!Number.isFinite(paymentAmount) || paymentAmount < 0)
+	const suppliedPaymentAmount = data.paymentAmount === undefined ? 0 : Number(data.paymentAmount);
+	if (!Number.isFinite(suppliedPaymentAmount) || suppliedPaymentAmount < 0)
 		throw ApiError.badRequest("Payment amount cannot be negative");
+	// Marking a pending or partial commission as Received means the outstanding
+	// balance was paid in full. Record that balance even when the UI hides the
+	// separate amount field for the Received status.
+	const directReceiptAmount = data.paymentStatus === "received" &&
+		current.paymentStatus !== "received" &&
+		suppliedPaymentAmount === 0
+		? Number(current.outstandingAmount ?? 0) || totalCommission
+		: 0;
+	const paymentAmount = suppliedPaymentAmount || directReceiptAmount;
 	const paymentAmountChanged = paymentAmount > 0;
 	const willCompletePayment = data.paymentStatus === "received" ||
 		(paymentAmountChanged && totalCommission > 0 && paymentAmount >= Number(current.outstandingAmount ?? totalCommission));

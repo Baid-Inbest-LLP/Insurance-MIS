@@ -18,7 +18,7 @@ const booleanValue = (value, fallback = true) => {
 const RESOURCE_CONFIG = {
   agents: {
     columns: ['Name', 'BQP', 'Is Active'],
-    required: ['Name', 'BQP'],
+    required: ['Name'],
   },
   departments: {
     columns: ['Name', 'Code', 'Is Active'],
@@ -105,7 +105,6 @@ const validateAgentRows = async (rows, { type: selectedType } = {}) => {
     const bqpOptions = bqpMatches.get(key(bqp)) ?? [];
     const active = booleanValue(get(data, 'Is Active'));
     if (!name) errors.push('Name is required');
-    if (!bqp) errors.push('BQP is required');
     if (!['agent', 'sales'].includes(type)) errors.push('Agent Type must be Agent or Sales');
     if (active === null) errors.push('Is Active must be Yes or No');
     if (bqp && bqpOptions.length === 0) errors.push('BQP was not found in the active BQP master list');
@@ -115,7 +114,7 @@ const validateAgentRows = async (rows, { type: selectedType } = {}) => {
     if (fileNames.has(nameTypeKey)) errors.push('Duplicate name in this file for the same category');
     fileNames.add(nameTypeKey);
     const selectedBqp = bqpOptions[0];
-    return { ...row, normalized: { name, type, reference: normalize(get(data, 'Reference')), ...(selectedBqp ?? { bqp }), isActive: active ?? true }, errors };
+    return { ...row, normalized: { name, type, reference: normalize(get(data, 'Reference')), ...(selectedBqp ?? (bqp ? { bqp } : {})), isActive: active ?? true }, errors };
   });
 };
 
