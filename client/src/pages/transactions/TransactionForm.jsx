@@ -231,6 +231,13 @@ export default function TransactionForm({ transaction, draft, onClose }) {
     ? transaction.kind
     : selectedDepartment?.code.toLowerCase();
   const isGi = kind === TRANSACTION_KINDS.GI;
+  const businessTypeOptions = (masters.businessType ?? []).filter(
+    (item) => item.name?.trim().toLowerCase() !== "extension",
+  );
+  const currentBusinessType =
+    transaction?.businessType?.name?.trim().toLowerCase() === "extension"
+      ? undefined
+      : transaction?.businessType;
   const sharedProps = { register, errors };
   const noDepartment = !department;
   const sourceField = register("source", { required: "Source is required" });
@@ -604,9 +611,9 @@ export default function TransactionForm({ transaction, draft, onClose }) {
             <MasterSelect
               label="Business Type"
               name="businessType"
-              items={masters.businessType}
+              items={businessTypeOptions}
               error={errors.businessType}
-              current={transaction?.businessType}
+              current={currentBusinessType}
               disabled={noDepartment}
               register={register}
             />
