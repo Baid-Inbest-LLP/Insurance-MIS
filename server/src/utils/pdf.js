@@ -94,7 +94,7 @@ const renderTableHead = ({
       <div class="title-block">${centerLogo ? `<img class="logo-center" src="${centerLogo}" alt="" />` : ""}<div class="title">${renderTitle(title)}</div>${subtitle ? `<div class="period">${escapeHtml(subtitle)}</div>` : ""}${meta.map((line) => `<div class="meta">${escapeHtml(line)}</div>`).join("")}</div>
       <div class="right-logo">${rightLogo ? `<img class="logo-right" src="${rightLogo}" alt="" />` : ""}</div>
     </div></th></tr>
-    <tr>${columns.map((column) => `<th class="column-heading" style="text-align:center">${escapeHtml(column.header)}</th>`).join("")}</tr>
+    <tr>${columns.map((column) => `<th class="column-heading">${escapeHtml(column.header)}</th>`).join("")}</tr>
   </thead>`;
 
 const renderColGroup = (columns) => {
@@ -205,6 +205,7 @@ const buildBrandedHtml = ({
   th.column-heading {
     background: ${COLORS.headerFill};
     color: ${COLORS.headerText};
+    text-align: left;
     font-weight: 700;
     padding: 11.5px 3px;
     border: 0.5px solid #0d0d0d;
@@ -669,7 +670,7 @@ export const buildAgentClientWisePdf = ({
   thead { display: table-header-group; }
   tr { page-break-inside: avoid; }
   th, td { border: 0.5px solid #0d0d0d; padding: 3.5px 2.6px; line-height: 1.18; vertical-align: middle; overflow-wrap: anywhere; }
-  th.column-heading { color: #fff; background: #005887; text-align: center; font-size: 6.7px; font-weight: 700; padding: 11.5px 1.8px; }
+  th.column-heading { color: #fff; background: #005887; text-align: left; font-size: 6.7px; font-weight: 700; padding: 11.5px 1.8px; }
   th.masthead { border: 0; background: #fff; padding: 0 0 4px; }
   .masthead-inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; min-height: 165px; padding-top: 15px; }
   .company { width: 100%; text-align: left; padding-top: 1px; justify-self: start; }
