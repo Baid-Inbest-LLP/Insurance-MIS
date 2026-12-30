@@ -200,6 +200,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
     setValue,
     getValues,
     clearErrors,
+    trigger,
     setError,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -214,7 +215,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   const loadedBranches = options?.branches ?? [];
   // The saved branch is listed right away, so it is selected before the branch list has loaded.
   const branches =
-    transaction &&
+    transaction?.branch &&
     !loadedBranches.some((item) => item._id === transaction.branch._id)
       ? [...loadedBranches, transaction.branch]
       : loadedBranches;
@@ -284,14 +285,14 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   const personOptions = (options?.agents ?? []).filter(
     (item) =>
       (item.type ?? "agent") === selectedPersonType &&
-      String(item.bqpId ?? "") === String(values.bqp ?? ""),
+      (!values.bqp || String(item.bqpId ?? "") === String(values.bqp)),
   );
   // Do not carry a saved Agent into the Sales Person selector (or vice versa)
   // when a record has inconsistent legacy source data.
   const currentPerson =
     transaction?.agent &&
     (transaction.agent.type ?? "agent") === selectedPersonType &&
-    String(transaction.agent.bqpId ?? "") === String(values.bqp ?? "")
+    (!values.bqp || String(transaction.agent.bqpId ?? "") === String(values.bqp))
       ? transaction.agent
       : undefined;
   useEffect(() => {
@@ -455,7 +456,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
         title={isEdit ? "Edit Policy" : "Add Policy"}
         subtitle={
           isEdit
-            ? `${KIND_LABELS[transaction.kind]} · ${transaction.department.name}`
+            ? `${KIND_LABELS[transaction.kind]} · ${transaction.department?.name ?? "-"}`
             : "Enter the policy details"
         }
         onClose={requestClose}
@@ -514,7 +515,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                   className="input-field"
                   value={
                     selectedDepartment?.name ??
-                    transaction?.department.name ??
+                    transaction?.department?.name ??
                     ""
                   }
                   readOnly
@@ -654,7 +655,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               error={errors.bqp}
               current={transaction?.bqp}
               disabled={noDepartment}
-              required={PERSON_SOURCES.includes(values.source)}
+              required={false}
               register={register}
             />
             <FormField label="Source" required error={errors.source}>
@@ -663,7 +664,7 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                 {...sourceField}
                 onChange={(event) => {
                   if (getValues("source") !== event.target.value) {
-                    setValue("agent", "", { shouldDirty: true, shouldValidate: true });
+                    setValue("agent", "", { shouldDirty: true });
                     clearErrors("agent");
                   }
                   sourceField.onChange(event);
@@ -686,8 +687,11 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                 items={personOptions}
                 current={currentPerson}
                 required
-                disabled={!values.bqp}
-                onValueChange={() => clearErrors("agent")}
+                disabled={false}
+                onValueChange={() => {
+                  clearErrors("agent");
+                  void trigger("agent");
+                }}
                 onCreate={canAddAgent ? addAgent : undefined}
               />
             )}

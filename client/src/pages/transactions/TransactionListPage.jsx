@@ -249,7 +249,7 @@ export default function TransactionListPage() {
       key: "branch",
       header: "Branch",
       align: "center",
-      render: (t) => t.branch.code,
+      render: (t) => t.branch?.code ?? "-",
     },
     {
       key: "netPremium",

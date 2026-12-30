@@ -41,8 +41,8 @@ const LEGACY_WORKFLOW_ACTIONS = {
 };
 
 const COMMISSION_ACTIVITY_LABELS = {
-  "commission-approval": "Commission approval updated",
-  "commission-approval-entry": "Commission approved and entered",
+  "commission-approval": "Commission workflow updated",
+  "commission-approval-entry": "Commission entered",
   "commission-entry": "Commission entry updated",
   "commission-payment": "Commission payment updated",
   "policy-commission-correction": "Policy and commission corrected",
@@ -153,7 +153,7 @@ export default function TransactionDetailPage() {
             {t.policyNo} <KindBadge kind={t.kind} />
           </h2>
           <p className="control-center-toolbar-subtitle text-sm text-gray-500 mt-0.5">
-            {t.clientName} · {t.department.name}
+            {t.clientName} · {t.department?.name ?? "-"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -176,7 +176,7 @@ export default function TransactionDetailPage() {
         <Detail label="Policy Date">{date(t.policyDate)}</Detail>
         <Detail label="Date of Entry">{date(t.entryDate)}</Detail>
         <Detail label="Client Name">{t.clientName}</Detail>
-        <Detail label="Branch">{t.branch.code}</Detail>
+        <Detail label="Branch">{t.branch?.code ?? "-"}</Detail>
         <Detail label="Insurer">{t.insurer?.name}</Detail>
         <Detail label="Insurer Location">{t.insurerAddress}</Detail>
         <Detail label="Office Code">{t.officeCode}</Detail>
@@ -186,8 +186,6 @@ export default function TransactionDetailPage() {
         <Detail label="Product Type">{t.productType}</Detail>
         <Detail label="Agent">{t.agent?.name}</Detail>
         <Detail label="Agent Type">{formatAgentType(t.agent?.type)}</Detail>
-        <Detail label="Agent Reference">{t.agent?.reference}</Detail>
-        <Detail label="Agent BQP">{t.agent?.bqp}</Detail>
         <Detail label="BQP">{t.bqp?.name}</Detail>
         <Detail label="Source">{t.source}</Detail>
         <Detail label="Reference">{t.reference}</Detail>
@@ -307,13 +305,6 @@ export default function TransactionDetailPage() {
                   </Detail>
                 </>
               )}
-              {/*
-                <Detail label="Commission Approval">{approvalStatus?.label ?? "Pending insurer approval"}</Detail>
-              <Detail label="Commission Entry">{t.commissionWorkflow?.entryStatus === "entered" ? "Entered" : "Not entered"}</Detail>
-              <Detail label="Commission Payment Status">
-                <span className={commissionStatus.className}>{paymentStatus?.label ?? commissionStatus.label ?? "—"}</span>
-              </Detail>
-              */}
             </>
           ) : (
             <Detail label="Commission">No commission added yet</Detail>

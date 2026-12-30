@@ -10,8 +10,8 @@ import ExcelImportTools from "../../components/common/ExcelImportTools";
 import { masterApi } from "../../api/master.api";
 
 const BRANCH_IMPORT_COLUMNS = [
-	{ key: "company", label: "Company", width: 24 },
-	{ key: "companyCode", label: "Company Code", width: 18 },
+	{ key: "company", label: "Branch Group", width: 24 },
+	{ key: "companyCode", label: "Branch Group Code", width: 18 },
 	{ key: "label", label: "Branch Label", width: 24 },
 	{ key: "name", label: "Branch Name", width: 24 },
 	{ key: "code", label: "Branch Code", width: 18 },
@@ -78,7 +78,7 @@ export default function CompanyListPage() {
 				<div className="mb-4 flex justify-end">
 					<ExcelImportTools
 						title="Branches"
-						description="Upload branch rows using an existing company and active city."
+						description="Upload branch rows using an existing branch group and active city."
 						filename="branches-template.xlsx"
 						sheetName="Branches"
 						columns={BRANCH_IMPORT_COLUMNS}

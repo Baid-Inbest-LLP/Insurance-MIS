@@ -198,22 +198,18 @@ export default function AgentListPage({ recordType = "agent" }) {
 						<table style={{ tableLayout: "auto" }}>
 							<thead>
 								<tr>
-									<th className="text-center">S.No.</th>
-									<th className="text-center">Name</th>
-									<th className="text-center">Reference</th>
-									<th className="text-center">BQP</th>
-									<th className="text-center">Status</th>
-									{canManage && <th className="text-center">Actions</th>}
+									<th className="text-left">S.No.</th>
+									<th className="text-left">Name</th>
+									<th className="text-left">Status</th>
+									{canManage && <th className="text-left">Actions</th>}
 								</tr>
 							</thead>
 							<tbody>
 								{visibleAgents.map((agent, index) => (
 									<tr key={agent._id}>
-										<td className="text-center">{index + 1}</td>
+										<td className="text-left">{index + 1}</td>
 										<td className="settings-user-name">{agent.name}</td>
-										<td className="text-center">{agent.reference || "-"}</td>
-										<td className="text-center">{agent.bqp || "-"}</td>
-										<td className="text-center">
+										<td className="text-left">
 											<span
 												className={
 													agent.isActive
@@ -225,7 +221,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 											</span>
 										</td>
 										{canManage && (
-											<td className="text-center">
+											<td className="text-left">
 												<RowActions
 													onEdit={() => openModal(agent)}
 													onDelete={() => setConfirmDelete(agent)}

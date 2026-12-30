@@ -832,8 +832,8 @@ export default function HomePage() {
           <DashboardPanel
             heading={
               isCommissionEmployee || (canSeeCommission && chartMetrics.sources === "commission")
-                ? "Source by Commission"
-                : "Source by Premium"
+                ? "Sources by Commission"
+                : "Sources by Premium"
             }
             section="sources"
             periodKey="sources"
@@ -845,8 +845,8 @@ export default function HomePage() {
           <DashboardPanel
             heading={
               isCommissionEmployee || (canSeeCommission && chartMetrics.offices === "commission")
-                ? "Office by Commission"
-                : "Office by Premium"
+                ? "Offices by Commission"
+                : "Offices by Premium"
             }
             section="offices"
             periodKey="offices"

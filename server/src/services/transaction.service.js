@@ -852,8 +852,8 @@ export const listCommissionEntries = async ({ actor, filters, exportAll = false 
 			// only.
 			commissionTabQuery(
 				queueTab,
-				queueTab === "reminder" ? (reminderFrom ?? from) : reminderFrom,
-				queueTab === "reminder" ? (reminderTo ?? to) : reminderTo,
+				reminderFrom,
+				reminderTo,
 			),
 		];
 		// Reminder tabs have their own date range. Do not also constrain them by

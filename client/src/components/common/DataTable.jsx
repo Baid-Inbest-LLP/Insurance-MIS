@@ -1,8 +1,9 @@
 import { useCallback, useRef } from 'react';
 import Skeleton from './Skeleton';
 
-const alignClass = (align) =>
-  align === 'center' ? 'text-center' : align === 'right' ? 'text-right' : 'text-left';
+// Keep portal list cells aligned with their headers. Column alignment metadata
+// remains available for non-portal consumers such as exports.
+const alignClass = () => 'text-left';
 
 const defaultRowKey = (row, index) => row?._id ?? row?.id ?? index;
 
@@ -184,7 +185,7 @@ export default function DataTable({
                   <th
                     key={col.key ?? i}
                     style={col.width ? { width: col.width } : undefined}
-                    className={`${alignClass(col.headerAlign ?? col.align)} ${stickyClass(col)} ${col.headerClassName ?? ''}`.trim()}
+                    className={`text-left ${stickyClass(col)} ${col.headerClassName ?? ''}`.trim()}
                   >
                     {col.header}
                   </th>

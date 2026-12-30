@@ -57,7 +57,6 @@ function WorkflowModal({ transaction, onClose }) {
     latestPayment?.amount ?? workflow.receivedAmount ?? 0,
   );
   const [values, setValues] = useState(() => ({
-    insurerApprovalReference: workflow.insurerApprovalReference ?? "",
     paymentReference: workflow.paymentReference ?? "",
     receivedDate: isoDate(workflow.receivedDate),
     paymentAmount: initialPaymentAmount > 0 ? String(initialPaymentAmount) : "",
@@ -226,8 +225,6 @@ function WorkflowModal({ transaction, onClose }) {
       submitLabel="Save commission"
     >
       <div className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        </div>
         {approvalStatus === "approved" && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {amountFields.map(([name, label]) => (
@@ -325,9 +322,8 @@ function WorkflowModal({ transaction, onClose }) {
           (entered || commissionStarted) &&
           paymentStatus === "pending_payment" && (
             <p className="company-form-section-hint">
-              Pending payment means the commission has been approved and
-              entered, but the insurer has not yet credited it to the company
-              bank account.
+              Pending payment means the commission has been entered, but the
+              insurer has not yet credited it to the company bank account.
             </p>
           )}
         {approvalStatus === "approved" && (entered || commissionStarted) && (
@@ -407,7 +403,6 @@ export default function CommissionEntryPage() {
       : 1;
   const urlSearch = searchParams.get("search") ?? "";
   const commissionStatus = searchParams.get("commissionStatus") ?? "";
-  const approvalStatus = searchParams.get("approvalStatus") ?? "";
   const reminderFrom = searchParams.get("reminderFrom") ?? "";
   const reminderTo = searchParams.get("reminderTo") ?? "";
   const [search, setSearch] = useState(urlSearch);
@@ -437,7 +432,6 @@ export default function CommissionEntryPage() {
   const previousScopeSignature = useRef(scopeSignature);
   const hasActiveFilters = Boolean(
     urlSearch ||
-      approvalStatus ||
       commissionStatus ||
       reminderFrom ||
       reminderTo ||
@@ -455,7 +449,6 @@ export default function CommissionEntryPage() {
     updateQueueParams(
       {
         search: "",
-        approvalStatus: "",
         commissionStatus: "",
         reminderFrom: "",
         reminderTo: "",
@@ -484,7 +477,6 @@ export default function CommissionEntryPage() {
       const response = await transactionsApi.exportCommissionEntries({
         tab,
         ...(urlSearch && { search: urlSearch }),
-        ...(approvalStatus && { approvalStatus }),
         ...(commissionStatus && { commissionStatus }),
         ...(tab === "reminder" && reminderFrom && { reminderFrom }),
         ...(tab === "reminder" && reminderTo && { reminderTo }),
@@ -529,7 +521,6 @@ export default function CommissionEntryPage() {
       page,
       limit: 20,
       ...(urlSearch && { search: urlSearch }),
-      ...(approvalStatus && { approvalStatus }),
       ...(commissionStatus && { commissionStatus }),
       ...(tab === "reminder" && reminderFrom && { reminderFrom }),
       ...(tab === "reminder" && reminderTo && { reminderTo }),
@@ -567,7 +558,7 @@ export default function CommissionEntryPage() {
       },
       {
         key: "clientName",
-        header: "Client",
+        header: "Client Name",
         width: "15rem",
         className: "commission-client-cell",
       },
@@ -799,6 +790,7 @@ export default function CommissionEntryPage() {
       <ReportFilters scope={scope}>
         {tab === "reminder" && (
           <div className="flex flex-wrap items-center gap-2">
+            <span className="date-filter-label">Reminder from</span>
             <DateInput
               {...dateInputProps}
               value={reminderFrom || null}
@@ -807,6 +799,7 @@ export default function CommissionEntryPage() {
               aria-label="Reminder from date"
             />
             <span className="text-sm text-gray-400">to</span>
+            <span className="date-filter-label">Reminder to</span>
             <DateInput
               {...dateInputProps}
               value={reminderTo || null}
@@ -861,6 +854,10 @@ export default function CommissionEntryPage() {
                   tab: value === "pending-entry" ? "" : value,
                   commissionStatus:
                     value === "pending-entry" ? "" : commissionStatus,
+                  ...(value !== "reminder" && {
+                    reminderFrom: "",
+                    reminderTo: "",
+                  }),
                   page: "",
                 })
               }
