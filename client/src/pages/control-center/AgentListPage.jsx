@@ -62,10 +62,10 @@ export default function AgentListPage({ recordType = "agent" }) {
 	const selectedBqpId = watch("bqpId");
 	const selectedBqpDepartmentId = watch("bqpDepartmentId");
 
-	const term = search.trim().toLowerCase();
-	const isSales = recordType === "sales";
-	const visibleAgents = agents.filter((agent) =>
-		(isSales ? (agent.type ?? "agent") === "sales" : (agent.type ?? "agent") !== "sales") &&
+		const term = search.trim().toLowerCase();
+		const isSales = recordType === "sales";
+		const visibleAgents = agents.filter((agent) =>
+			(isSales ? (agent.type ?? "agent") === "sales" : (agent.type ?? "agent") === "agent") &&
 		(agent.name.toLowerCase().includes(term) || agent.bqp?.toLowerCase().includes(term)),
 	);
 
@@ -269,7 +269,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 			<FormModal
 				open={Boolean(editing)}
 					title={isNew ? (isSales ? "Add Sales Person" : "Add Agent") : (isSales ? "Edit Sales Person" : "Edit Agent")}
-						subtitle={isNew ? "Enter the name and BQP" : editing?.name}
+				subtitle={isNew ? "Enter the name and optional BQP" : editing?.name}
 				onClose={requestClose}
 				onSubmit={handleSubmit(onSubmit)}
 				submitting={isSubmitting}

@@ -338,6 +338,17 @@ const assertActiveAgent = async (agentId) => {
 		throw ApiError.badRequest("Agent not found or inactive");
 };
 
+const assertAgentBqpCompatibility = async (agentId, bqpId) => {
+	if (!agentId || !bqpId) return;
+	const agent = await Agent.findOne({ _id: agentId, isActive: true, deletedAt: null })
+		.select("bqpId")
+		.lean();
+	// Legacy agents without a BQP remain valid; linked agents must match the
+	// policy BQP to prevent an old selection surviving a BQP change.
+	if (agent?.bqpId && !agent.bqpId.equals(bqpId))
+		throw ApiError.badRequest("The selected Agent or Sales Person is not mapped to this BQP");
+};
+
 const assertActiveBranch = async (branchId) => {
 	if (!(await Branch.exists({ _id: branchId, isActive: true })))
 		throw ApiError.badRequest("Branch not found or inactive");
@@ -381,6 +392,9 @@ const assertReferences = async (data, existing = null) => {
 		existing ? null : assertActiveDepartments([data.department]),
 		changed("branch") ? assertActiveBranch(data.branch) : null,
 		data.agent && changed("agent") ? assertActiveAgent(data.agent) : null,
+		data.agent && data.bqp && (changed("agent") || changed("bqp"))
+			? assertAgentBqpCompatibility(data.agent, data.bqp)
+			: null,
 		assertMasterItems(data.department, references),
 	]);
 };
@@ -982,7 +996,7 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 	const directReceiptAmount = data.paymentStatus === "received" &&
 		current.paymentStatus !== "received" &&
 		suppliedPaymentAmount === 0
-		? Number(current.outstandingAmount ?? 0) || totalCommission
+		? Math.max(0, Number((totalCommission - Number(current.receivedAmount ?? 0)).toFixed(2)))
 		: 0;
 	const paymentAmount = suppliedPaymentAmount || directReceiptAmount;
 	const paymentAmountChanged = paymentAmount > 0;

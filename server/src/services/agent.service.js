@@ -24,7 +24,7 @@ const resolveBqp = async ({ bqpId, bqpDepartmentId }) => {
 
 // Returns the live agents newest-first, optionally including inactive ones.
 export const listAgents = ({ includeInactive = false }) =>
-	Agent.find({ deletedAt: null, ...(!includeInactive && { isActive: true }) })
+	Agent.find({ deletedAt: null, type: { $in: ["agent", "sales"] }, ...(!includeInactive && { isActive: true }) })
 		.select("name type reference bqp bqpId bqpDepartmentId isActive")
 		.sort({ createdAt: -1, _id: -1 })
 		.lean();

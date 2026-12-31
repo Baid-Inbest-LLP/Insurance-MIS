@@ -75,6 +75,7 @@ function MasterSelect({
   current,
   disabled = false,
   required = true,
+  onChange,
 }) {
   const options =
     current && !items.some((item) => item._id === current._id)
@@ -86,7 +87,16 @@ function MasterSelect({
       <select
         className="input-field"
         disabled={disabled}
-        {...register(name, { required: required && `${label} is required` })}
+        {...(() => {
+          const field = register(name, { required: required && `${label} is required` });
+          return {
+            ...field,
+            onChange: (event) => {
+              field.onChange(event);
+              onChange?.(event);
+            },
+          };
+        })()}
       >
         <option value="">
           {disabled
@@ -671,6 +681,10 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               current={transaction?.bqp}
               disabled={noDepartment}
               required={false}
+              onChange={() => {
+                setValue("agent", "", { shouldDirty: true });
+                clearErrors("agent");
+              }}
               register={register}
             />
             <FormField label="Source" required error={errors.source}>
