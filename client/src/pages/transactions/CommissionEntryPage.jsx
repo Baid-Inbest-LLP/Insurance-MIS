@@ -159,13 +159,6 @@ function WorkflowModal({ transaction, onClose }) {
         const newPayment =
           paymentStatus !== (workflow.paymentStatus ?? "pending_payment") ||
           paymentAmount !== initialPaymentAmount;
-        if ((newPayment && paymentAmount > 0 || paymentStatus === "received" && newPayment) && !values.paymentReference.trim()) {
-          notifications.show({
-            message: "Payment reference is required for a payment",
-            color: "red",
-          });
-          return;
-        }
         data.paymentStatus = paymentStatus;
         if (newPayment && paymentAmount > 0) data.paymentAmount = paymentAmount;
         data.paymentReference = values.paymentReference;

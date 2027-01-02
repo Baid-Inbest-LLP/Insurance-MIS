@@ -1046,7 +1046,6 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 	}
 	if (paymentAmountChanged) {
 		if (!data.receivedDate) throw ApiError.badRequest("Payment received date is required");
-		if (!data.paymentReference?.trim()) throw ApiError.badRequest("Payment reference is required");
 		if (!hasCommission || totalCommission <= 0) throw ApiError.badRequest("Enter the commission amount before recording a payment");
 		const availableOutstanding = data.commission ? totalCommission : Number(current.outstandingAmount ?? totalCommission);
 		if (paymentAmount > availableOutstanding)
@@ -1100,7 +1099,7 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		payments.push({
 			amount: paymentAmount,
 			receivedDate: data.receivedDate,
-			paymentReference: data.paymentReference.trim(),
+			paymentReference: (data.paymentReference ?? "").trim(),
 			remarks: data.remarks,
 			createdBy: actor._id,
 			createdAt: now,
@@ -1110,7 +1109,7 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		next.outstandingAmount = Math.max(0, Number((totalCommission - next.receivedAmount).toFixed(2)));
 		next.paymentStatus = next.outstandingAmount <= 0 ? "received" : "partially_received";
 		next.receivedDate = data.receivedDate;
-		next.paymentReference = data.paymentReference.trim();
+		next.paymentReference = (data.paymentReference ?? "").trim();
 	}
 	if (data.paymentStatus) {
 		if (next.entryStatus !== "entered")
@@ -1133,13 +1132,6 @@ export const updateCommissionWorkflow = async ({ id, actor, data, session = null
 		else if (receivedAmount > 0) next.paymentStatus = "partially_received";
 		else next.paymentStatus = "pending_payment";
 	}
-	if (
-		next.paymentStatus === "received" &&
-		current.paymentStatus !== "received" &&
-		!next.paymentReference
-	)
-		throw ApiError.badRequest("A payment reference is required when marking commission as received");
-
 	const storedCommission = transaction.commission?.toObject?.() ?? transaction.commission;
 	// Keep the legacy commission status synchronized because the existing reports
 	// and dashboard still aggregate from it while the richer workflow is adopted.

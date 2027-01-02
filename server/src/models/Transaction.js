@@ -23,7 +23,7 @@ const commissionPaymentSchema = new mongoose.Schema(
   {
     amount: amount(),
     receivedDate: { type: Date, required: true },
-    paymentReference: { type: String, trim: true, maxlength: 100, required: true },
+    paymentReference: { type: String, trim: true, maxlength: 100 },
     remarks: { type: String, trim: true, maxlength: 500 },
     createdBy: { type: ObjectId, ref: 'User', required: true },
     createdAt: { type: Date, required: true, default: Date.now },
