@@ -298,24 +298,17 @@ export default function TransactionForm({ transaction, draft, onClose }) {
   // Admins and HODs can add an agent that is not in the list yet; others pick from what exists.
   const canAddAgent = AGENT_CREATE_ROLES.includes(user?.role);
   const selectedPersonType = values.source === SALES_SOURCE ? "sales" : "agent";
-  const savedPersonId = transaction?.agent?._id;
+  const requiresBqp = PERSON_SOURCES.includes(values.source);
   const personOptions = (options?.agents ?? []).filter(
     (item) =>
       (item.type ?? "agent") === selectedPersonType &&
-      (!values.bqp ||
-        String(item.bqpId ?? "") === String(values.bqp) ||
-        (savedPersonId &&
-          String(item._id) === String(savedPersonId) &&
-          !transaction?.agent?.bqpId)),
+      values.bqp && String(item.bqpId ?? "") === String(values.bqp),
   );
-  // Keep a saved legacy person selectable when it has no BQP link. This allows
-  // old policies to be edited without forcing the user to reselect the person.
   const currentPerson =
     transaction?.agent &&
     (transaction.agent.type ?? "agent") === selectedPersonType &&
-    (!values.bqp ||
-      String(transaction.agent.bqpId ?? "") === String(values.bqp) ||
-      !transaction.agent.bqpId)
+    values.bqp &&
+    String(transaction.agent.bqpId ?? "") === String(values.bqp)
       ? transaction.agent
       : undefined;
   useEffect(() => {
@@ -673,20 +666,6 @@ export default function TransactionForm({ transaction, draft, onClose }) {
               maxLength={100}
               {...sharedProps}
             />
-            <MasterSelect
-              label="BQP"
-              name="bqp"
-              items={masters.bqp}
-              error={errors.bqp}
-              current={transaction?.bqp}
-              disabled={noDepartment}
-              required={false}
-              onChange={() => {
-                setValue("agent", "", { shouldDirty: true });
-                clearErrors("agent");
-              }}
-              register={register}
-            />
             <FormField label="Source" required error={errors.source}>
               <select
                 className="input-field"
@@ -707,6 +686,20 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                 ))}
               </select>
             </FormField>
+            <MasterSelect
+              label="BQP"
+              name="bqp"
+              items={masters.bqp}
+              error={errors.bqp}
+              current={transaction?.bqp}
+              disabled={noDepartment}
+              required={requiresBqp}
+              onChange={() => {
+                setValue("agent", "", { shouldDirty: true });
+                clearErrors("agent");
+              }}
+              register={register}
+            />
             {PERSON_SOURCES.includes(values.source) && (
               <SearchableSelect
                 key={`${values.source}-${values.bqp || "none"}`}
@@ -716,11 +709,11 @@ export default function TransactionForm({ transaction, draft, onClose }) {
                 items={personOptions}
                 current={currentPerson}
                 required
-                disabled={false}
+                disabled={!values.bqp}
                 onValueChange={() => {
                   clearErrors("agent");
                 }}
-                onCreate={canAddAgent ? addAgent : undefined}
+                onCreate={canAddAgent && values.bqp ? addAgent : undefined}
               />
             )}
             <TextField

@@ -203,8 +203,13 @@ const validateTransaction = (transaction, ctx) => {
       addIssue('premium', 'Gross premium must equal net premium + Add On + GST');
     }
 
-    if (PERSON_SOURCES.includes(transaction.source) && !transaction.agent) {
-      addIssue('agent', `A person is required when the source is ${transaction.source}`);
+    if (PERSON_SOURCES.includes(transaction.source)) {
+      if (!transaction.bqp) {
+        addIssue('bqp', `BQP is required when the source is ${transaction.source}`);
+      }
+      if (!transaction.agent) {
+        addIssue('agent', `A person is required when the source is ${transaction.source}`);
+      }
     }
   };
 
