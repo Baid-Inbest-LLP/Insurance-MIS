@@ -17,7 +17,7 @@ export default function ControlCenterToolbar({
 }) {
   return (
     <div className="card p-4 mb-4">
-      <div className="flex gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <h2 className="control-center-toolbar-title text-lg font-semibold text-gray-900">{title}</h2>
           {subtitle ? (
@@ -25,7 +25,7 @@ export default function ControlCenterToolbar({
           ) : null}
         </div>
 
-        <div className="flex sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full min-w-0 lg:w-auto">
           {filters}
           {onSearchChange && (
             <input

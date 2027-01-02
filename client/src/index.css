@@ -1213,6 +1213,20 @@
   flex-direction: column !important;
 }
 
+/* Keep responsive flex-direction utilities effective after the Mantine
+ * compatibility override above. */
+@media (min-width: 640px) {
+  #root .sm\:flex-row {
+    flex-direction: row !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  #root .lg\:flex-row {
+    flex-direction: row !important;
+  }
+}
+
 #root .flex-1 {
   flex: 1 1 0% !important;
   min-width: 0;

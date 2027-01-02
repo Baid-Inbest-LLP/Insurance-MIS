@@ -62,11 +62,12 @@ export default function AgentListPage({ recordType = "agent" }) {
 	const selectedBqpId = watch("bqpId");
 	const selectedBqpDepartmentId = watch("bqpDepartmentId");
 
-		const term = search.trim().toLowerCase();
-		const isSales = recordType === "sales";
-		const visibleAgents = agents.filter((agent) =>
-			(isSales ? (agent.type ?? "agent") === "sales" : (agent.type ?? "agent") === "agent") &&
-		(agent.name.toLowerCase().includes(term) || agent.bqp?.toLowerCase().includes(term)),
+	const term = search.trim().toLowerCase();
+	const isSales = recordType === "sales";
+	const visibleAgents = agents.filter((agent) =>
+		(isSales ? (agent.type ?? "agent") === "sales" : (agent.type ?? "agent") === "agent") &&
+		[String(agent.name ?? ""), String(agent.reference ?? ""), String(agent.bqp ?? "")]
+			.some((value) => value.toLowerCase().includes(term)),
 	);
 
 	const openModal = (agent) => {
@@ -188,7 +189,7 @@ export default function AgentListPage({ recordType = "agent" }) {
 				) : visibleAgents.length === 0 ? (
 					<div className="text-center py-16">
 						<p className="company-empty-title">
-							{visibleAgents.length === 0
+							{agents.length === 0
 								? `No ${isSales ? "sales persons" : "agents"} yet`
 								: `No ${isSales ? "sales persons" : "agents"} match your search`}
 						</p>
@@ -246,8 +247,8 @@ export default function AgentListPage({ recordType = "agent" }) {
 
 			<ConfirmModal
 				open={!!confirmDelete}
-				title="Delete Agent"
-				message={`Are you sure you want to delete "${confirmDelete?.name}"?`}
+				title={`Delete ${isSales ? "Sales Person" : "Agent"}`}
+				message={`Are you sure you want to delete this ${isSales ? "sales person" : "agent"}, "${confirmDelete?.name}"?`}
 				confirmLabel="Delete"
 				variant="danger"
 				loading={deleteAgent.isPending}
