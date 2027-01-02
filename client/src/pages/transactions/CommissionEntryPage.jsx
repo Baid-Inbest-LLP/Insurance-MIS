@@ -257,7 +257,7 @@ function WorkflowModal({ transaction, onClose }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Commission Status">
               <select
-                className="input-field"
+                className={`input-field commission-payment-select commission-payment-select--${paymentStatus}`}
                 value={paymentStatus}
                 disabled={paymentLocked}
                 onChange={(event) => {
@@ -672,11 +672,14 @@ export default function CommissionEntryPage() {
         width: "11rem",
         className: "commission-payment-cell",
         render: (row) => {
+          const workflow = row.commissionWorkflow ?? {};
+          // Policies waiting for commission entry have no paymentStatus yet.
+          // Keep the status column informative instead of rendering a blank dash.
+          const paymentStatus = workflow.paymentStatus ?? "pending_payment";
           const status = COMMISSION_PAYMENT_STATUSES.find(
-            (item) => item.value === row.commissionWorkflow.paymentStatus,
+            (item) => item.value === paymentStatus,
           );
-          if (!status || row.commissionWorkflow.entryStatus !== "entered")
-            return "-";
+          if (!status) return "-";
           return (
             <span
               className={`commission-payment-badge commission-payment-badge--${status.value}`}

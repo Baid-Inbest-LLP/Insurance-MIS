@@ -914,6 +914,27 @@
     border: 1px solid #6ee7b7;
   }
 
+  .commission-payment-badge--partially_received {
+    background-color: #dbeafe !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #93c5fd;
+  }
+
+  .commission-payment-select--pending_payment {
+    border-color: #fcd34d !important;
+    color: #92400e !important;
+  }
+
+  .commission-payment-select--partially_received {
+    border-color: #93c5fd !important;
+    color: #1d4ed8 !important;
+  }
+
+  .commission-payment-select--received {
+    border-color: #6ee7b7 !important;
+    color: #065f46 !important;
+  }
+
   .commission-approval-badge {
     display: inline-flex;
     align-items: center;
@@ -2277,6 +2298,27 @@
   background-color: #d1fae5 !important;
   color: #065f46 !important;
   border: 1px solid #6ee7b7;
+}
+
+#root .commission-payment-badge--partially_received {
+  background-color: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border: 1px solid #93c5fd;
+}
+
+#root .commission-payment-select--pending_payment {
+  border-color: #fcd34d !important;
+  color: #92400e !important;
+}
+
+#root .commission-payment-select--partially_received {
+  border-color: #93c5fd !important;
+  color: #1d4ed8 !important;
+}
+
+#root .commission-payment-select--received {
+  border-color: #6ee7b7 !important;
+  color: #065f46 !important;
 }
 
 /* Excel preview text must remain readable inside the dark modal theme. */
