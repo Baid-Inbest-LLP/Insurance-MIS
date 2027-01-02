@@ -935,6 +935,23 @@
     color: #065f46 !important;
   }
 
+  .commission-payment-select,
+  .commission-payment-select option {
+    font-weight: 600;
+  }
+
+  .commission-payment-option--pending_payment {
+    color: #92400e;
+  }
+
+  .commission-payment-option--partially_received {
+    color: #1d4ed8;
+  }
+
+  .commission-payment-option--received {
+    color: #065f46;
+  }
+
   .commission-approval-badge {
     display: inline-flex;
     align-items: center;
@@ -1971,6 +1988,49 @@
   color: #6ee7b7 !important;
 }
 
+[data-theme='dark'] #root .commission-payment-badge--partially_received {
+  background-color: rgba(30, 64, 175, 0.38) !important;
+  color: #93c5fd !important;
+  border-color: #60a5fa !important;
+}
+
+[data-theme='dark'] #root .commission-payment-select {
+  background-color: #303238 !important;
+  font-weight: 600;
+}
+
+[data-theme='dark'] #root .commission-payment-select--pending_payment {
+  border-color: #fbbf24 !important;
+  color: #fbbf24 !important;
+}
+
+[data-theme='dark'] #root .commission-payment-select--partially_received {
+  border-color: #60a5fa !important;
+  color: #93c5fd !important;
+}
+
+[data-theme='dark'] #root .commission-payment-select--received {
+  border-color: #6ee7b7 !important;
+  color: #6ee7b7 !important;
+}
+
+[data-theme='dark'] #root .commission-payment-select option {
+  background-color: #25262b !important;
+  font-weight: 600;
+}
+
+[data-theme='dark'] #root .commission-payment-option--pending_payment {
+  color: #fbbf24 !important;
+}
+
+[data-theme='dark'] #root .commission-payment-option--partially_received {
+  color: #93c5fd !important;
+}
+
+[data-theme='dark'] #root .commission-payment-option--received {
+  color: #6ee7b7 !important;
+}
+
 [data-theme='dark'] #root .commission-approval-badge--pending_approval {
   background-color: rgba(146, 64, 14, 0.38) !important;
   color: #fbbf24 !important;
@@ -2319,6 +2379,18 @@
 #root .commission-payment-select--received {
   border-color: #6ee7b7 !important;
   color: #065f46 !important;
+}
+
+#root .commission-payment-option--pending_payment {
+  color: #92400e;
+}
+
+#root .commission-payment-option--partially_received {
+  color: #1d4ed8;
+}
+
+#root .commission-payment-option--received {
+  color: #065f46;
 }
 
 /* Excel preview text must remain readable inside the dark modal theme. */

@@ -253,36 +253,42 @@ function WorkflowModal({ transaction, onClose }) {
             ))}
           </div>
         )}
+        {approvalStatus === "approved" && (
+          <FormField label="Commission Status">
+            <select
+              className={`input-field commission-payment-select commission-payment-select--${paymentStatus}`}
+              value={paymentStatus}
+              disabled={paymentLocked}
+              onChange={(event) => {
+                const nextStatus = event.target.value;
+                if (nextStatus !== paymentStatus) {
+                  setValues((current) => ({
+                    ...current,
+                    paymentReference: "",
+                    receivedDate: "",
+                    paymentAmount:
+                      nextStatus === "received" && workflow.outstandingAmount > 0
+                        ? String(workflow.outstandingAmount)
+                        : "",
+                  }));
+                }
+                setPaymentStatus(nextStatus);
+              }}
+            >
+              {COMMISSION_PAYMENT_STATUSES.map((status) => (
+                <option
+                  key={status.value}
+                  value={status.value}
+                  className={`commission-payment-option--${status.value}`}
+                >
+                  {status.label}
+                </option>
+              ))}
+            </select>
+          </FormField>
+        )}
         {approvalStatus === "approved" && (entered || commissionStarted) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="Commission Status">
-              <select
-                className={`input-field commission-payment-select commission-payment-select--${paymentStatus}`}
-                value={paymentStatus}
-                disabled={paymentLocked}
-                onChange={(event) => {
-                  const nextStatus = event.target.value;
-                  if (nextStatus !== paymentStatus) {
-                    setValues((current) => ({
-                      ...current,
-                      paymentReference: "",
-                      receivedDate: "",
-                      paymentAmount:
-                        nextStatus === "received" && workflow.outstandingAmount > 0
-                          ? String(workflow.outstandingAmount)
-                          : "",
-                    }));
-                  }
-                  setPaymentStatus(nextStatus);
-                }}
-              >
-                {COMMISSION_PAYMENT_STATUSES.map((status) => (
-                  <option key={status.value} value={status.value}>
-                    {status.label}
-                  </option>
-                ))}
-              </select>
-            </FormField>
             {paymentStatus !== "received" && (
               <FormField label="Payment amount" hint="Enter each partial receipt separately">
                 <input
